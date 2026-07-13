@@ -1,0 +1,155 @@
+---
+output: github_document
+---
+
+<!-- README.md is generated from README.Rmd. Please edit that file
+     and rebuild with rmarkdown::render("README.Rmd"). -->
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  message = FALSE,
+  warning = FALSE,
+  fig.path = "man/figures/README-",
+  out.width = "100%"
+)
+```
+
+# nonprobsvyMC
+
+Misclassification-corrected mass imputation for non-probability
+samples: bridges [nonprobsvy](https://github.com/ncn-foreigners/nonprobsvy)
+with [mismeasured](https://github.com/OJALAB/mismeasured).
+
+When the outcome model of a mass-imputation estimator contains a
+discrete covariate observed with misclassification (e.g. an AI/ML-coded
+label in a big non-probability source), the naive estimator is biased —
+most visibly for **domain estimation**, where the attenuated
+coefficient of the misclassified covariate propagates directly into the
+domain means. `nonprob_mc()` corrects the outcome model with the
+BCA / BCM / corrected-score estimators of `mismeasured::mcglm()` and
+returns a regular `nonprob` object.
+
+## Installation
+
+```{r, eval = FALSE}
+# install.packages("pak")
+pak::pak("nonprobsvy")             # CRAN, >= 0.3.0
+pak::pak("OJALAB/mismeasured")     # >= 0.7.0
+pak::pak("OJALAB/nonprobsvyMC")
+```
+
+## Example
+
+A small simulation with a Poisson outcome and a binary covariate `z`
+observed with known misclassification in the non-probability sample.
+The probability sample carries the **true** `z` (and no outcome); the
+non-probability sample carries only the proxy `z_hat`. The
+misclassification is asymmetric (`P(z_hat = 1 | z = 0) = 0.30`,
+`P(z_hat = 0 | z = 1) = 0.05`), so the proxy inflates the prevalence of
+the `z = 1` category and the naive estimator is biased even for the
+overall mean, not only for domains.
+
+```{r simulate}
+library(nonprobsvyMC)
+library(nonprobsvy)
+library(survey)
+
+set.seed(1)
+N   <- 50000   # population size
+n_p <- 1000    # probability sample size (SRSWOR)
+
+x1 <- rnorm(N)
+z  <- rbinom(N, 1, 0.4)                        # true binary covariate
+y  <- rpois(N, exp(1.0 * z - 0.5 + 0.7 * x1))  # outcome
+
+# misclassified proxy: Pi[j, l] = P(z_hat = j - 1 | z = l - 1)
+p01 <- 0.30; p10 <- 0.05
+Pi  <- matrix(c(1 - p01, p01, p10, 1 - p10), 2, 2)
+z_hat <- ifelse(z == 1, 1 - rbinom(N, 1, p10), rbinom(N, 1, p01))
+
+# non-probability sample: informative selection on x1, proxy z only
+s_np  <- rbinom(N, 1, plogis(-2.9 + 0.5 * x1)) == 1
+df_np <- data.frame(y = y, z = z_hat, x1 = x1)[s_np, ]
+
+# probability sample: true z observed, y NOT observed
+s_p    <- sample.int(N, n_p)
+design <- svydesign(ids = ~1, data = data.frame(z = z[s_p], x1 = x1[s_p]),
+                    weights = rep(N / n_p, n_p), fpc = rep(N, n_p))
+```
+
+Declare the misclassified covariate with the `mc()` formula term and
+pick the correction (`naive`, `bca`, `bcm` or the corrected-score
+`cs`):
+
+```{r fit}
+fit <- nonprob_mc(
+  data           = df_np,
+  outcome        = y ~ mc(z, Pi) + x1,
+  svydesign      = design,
+  family_outcome = "poisson",
+  mc_method      = "cs"
+)
+fit
+```
+
+The result is a regular `nonprob` object, so the usual methods work:
+
+```{r methods}
+confint(fit)
+fit$outcome[[1]]$model_fitted   # the underlying mcglm fit
+```
+
+Compared with the naive mass-imputation estimator that ignores the
+misclassification, and with the oracle that sees the true `z`:
+
+```{r compare}
+fit_naive  <- nonprob(outcome = y ~ z + x1, data = df_np,
+                      svydesign = design, method_outcome = "glm",
+                      family_outcome = "poisson")
+fit_oracle <- nonprob(outcome = y ~ z + x1,
+                      data = transform(df_np, z = z[s_np]),
+                      svydesign = design, method_outcome = "glm",
+                      family_outcome = "poisson")
+data.frame(
+  estimator = c("naive MI (proxy z)", "nonprob_mc (cs)", "oracle MI (true z)"),
+  estimate  = c(fit_naive$output$mean, fit$output$mean, fit_oracle$output$mean),
+  SE        = c(fit_naive$output$SE,   fit$output$SE,   fit_oracle$output$SE),
+  true_mean = mean(y)
+)
+```
+
+The correction matters most for **domain estimation**: the returned
+object's `svydesign` element is the updated design with the corrected
+predictions stored in `.y_mc_hat`:
+
+```{r domains}
+fit_nv <- nonprob_mc(data = df_np, outcome = y ~ mc(z, Pi) + x1,
+                     svydesign = design, family_outcome = "poisson",
+                     mc_method = "naive", se = FALSE)
+svyby(~.y_mc_hat, ~z, fit_nv$svydesign, svymean)  # naive: attenuated
+svyby(~.y_mc_hat, ~z, fit$svydesign, svymean)     # corrected-score
+c(true_z0 = mean(y[z == 0]), true_z1 = mean(y[z == 1]))
+```
+
+## Details
+
+The probability sample (`svydesign`) must carry the **true** category
+of the `mc()` variable; the non-probability sample carries the proxy.
+Misclassification parameters are passed as in `mcglm()`: `Pi` (inside
+`mc()` or as an argument), or `p01`/`p10`/`pi_z` for a binary `z`.
+
+The variance is `var_prob` (design-based, from **survey**) plus
+`var_nonprob` (corrected-score linearization of the outcome-model
+uncertainty, assembled from `sandwich::bread()`/`meat()` of the
+`mcglm` fit).
+
+## Scope and roadmap
+
+Mass imputation only (no IPW/DR), canonical links
+(gaussian/binomial/poisson), K >= 2 categories, known
+misclassification parameters. Planned: validation-sample estimated
+misclassification with the extra variance terms, proxy-only probability
+samples, bootstrap variance. See `PLAN.md` in the parent folder of the
+development repo for the design rationale and theory references.
