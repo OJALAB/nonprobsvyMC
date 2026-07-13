@@ -1,5 +1,12 @@
 # nonprobsvyMC 0.1.0
 
+* Factor `mc()` variables: `nonprob_mc()` now recodes the probability
+  sample against the non-probability sample's factor levels (requires
+  the level-aware `mc_parse_formula()` from mismeasured 0.7.0), so a
+  reordered level set in `svydesign$variables` no longer mis-aligns
+  categories, and mixed coding (factor in one sample, integers in the
+  other) is an error.
+
 * Initial version: `nonprob_mc()`, a mass-imputation estimator of the
   population mean with a misclassification-corrected outcome model
   (`mismeasured::mcglm()`; naive/BCA/BCM/CS via `mc_method`), returning

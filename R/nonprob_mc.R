@@ -171,9 +171,25 @@ nonprob_mc <- function(data,
     stop("The mc() variable '", mc_var, "' was not found in ",
          "svydesign$variables. The probability sample must carry the ",
          "TRUE category of '", mc_var, "'.")
+  # Both samples must code the mc() variable the same way; a factor in
+  # one and integer codes in the other would silently mis-align the
+  # categories with Pi.
+  z_fac_nons <- is.factor(data[[mc_var]]) || is.character(data[[mc_var]])
+  z_fac_rand <- is.factor(vars_rand[[mc_var]]) ||
+    is.character(vars_rand[[mc_var]])
+  if (z_fac_nons != z_fac_rand)
+    stop("The mc() variable '", mc_var, "' is ",
+         if (z_fac_nons) "a factor/character" else "integer-coded",
+         " in 'data' but ",
+         if (z_fac_rand) "a factor/character" else "integer-coded",
+         " in svydesign$variables; code it identically in both samples.")
+  # For factors, recode the probability sample AGAINST the training
+  # levels (mismeasured >= 0.7.0 errors on unseen levels).
   parts_rand <- mc_parse_formula(outcome, vars_rand,
                                  env = environment(outcome),
-                                 require_y = FALSE)
+                                 require_y = FALSE,
+                                 z_levels = parts_nons$z_levels,
+                                 x_levels = parts_nons$x_levels)
   if (any(parts_rand$z_hat < 0L) || any(parts_rand$z_hat >= parts_nons$K))
     stop("svydesign$variables$", mc_var, " has categories outside ",
          "0, ..., K-1 (K = ", parts_nons$K, ").")

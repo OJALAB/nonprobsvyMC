@@ -115,3 +115,36 @@ test_that("informative errors on bad input", {
                           family_outcome = "poisson"),
                "svydesign")
 })
+
+test_that("factor mc() variable: consistent coding enforced, levels aligned", {
+  s <- make_setup(seed = 8)
+  df_f <- s$df_np
+  df_f$z <- factor(df_f$z, levels = 0:1, labels = c("no", "yes"))
+  des_f <- s$des
+  des_f$variables$z <- factor(des_f$variables$z, levels = 0:1,
+                              labels = c("no", "yes"))
+
+  fit_f <- nonprob_mc(data = df_f, outcome = y ~ mc(z, Pi) + x1,
+                      svydesign = des_f, family_outcome = "poisson",
+                      mc_method = "cs", Pi = s$Pi)
+  fit_i <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
+                      svydesign = s$des, family_outcome = "poisson",
+                      mc_method = "cs", Pi = s$Pi)
+  expect_equal(fit_f$output$mean, fit_i$output$mean, tolerance = 1e-10)
+  expect_equal(fit_f$output$SE, fit_i$output$SE, tolerance = 1e-10)
+
+  # probability sample with a REORDERED level set must still align
+  des_r <- des_f
+  des_r$variables$z <- factor(as.character(des_f$variables$z),
+                              levels = c("yes", "no"))
+  fit_r <- nonprob_mc(data = df_f, outcome = y ~ mc(z, Pi) + x1,
+                      svydesign = des_r, family_outcome = "poisson",
+                      mc_method = "cs", Pi = s$Pi)
+  expect_equal(fit_r$output$mean, fit_f$output$mean, tolerance = 1e-10)
+
+  # mixed coding (factor in one sample, integer in the other) errors
+  expect_error(
+    nonprob_mc(data = df_f, outcome = y ~ mc(z, Pi) + x1,
+               svydesign = s$des, family_outcome = "poisson", Pi = s$Pi),
+    "code it identically")
+})
