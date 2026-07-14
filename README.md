@@ -95,23 +95,23 @@ confint(fit)
 #>   target lower_bound upper_bound
 #> 1      y    1.187687     1.36508
 fit$outcome[[1]]$model_fitted   # the underlying mcglm fit
-#> 
+#>
 #> Call:
-#> mcglm(formula = outcome, data = data, family = family_outcome, 
-#>     method = methods_fit, p01 = p01, p10 = p10, pi_z = pi_z, 
+#> mcglm(formula = outcome, data = data, family = family_outcome,
+#>     method = methods_fit, p01 = p01, p10 = p10, pi_z = pi_z,
 #>     Pi = Pi, weights = case_weights)
-#> 
+#>
 #> Family: poisson  |  n = 2913, K = 2, p = 3
 #> Methods: naive, bca, bcm, cs
-#> 
+#>
 #> Coefficients:
 #>              NAIVE    BCA      BCM      CS
 #> gamma         0.7053   0.9144   1.0353   1.0101
 #> (Intercept)  -0.4489  -0.4914  -0.5151  -0.5189
 #> x1            0.6778   0.6738   0.6708   0.6716
-#> 
+#>
 #> Degrees of Freedom: 2913 Total (i.e. Null);  2910 Residual
-#> Null Deviance:     8090 
+#> Null Deviance:     8090
 #> Residual Deviance: 3844  | AIC (naive): 8980
 ```
 
@@ -155,7 +155,7 @@ svyby(~.y_mc_hat, ~z, fit$svydesign, svymean)     # corrected-score
 #> 0 0 0.7547027 0.02220236
 #> 1 1 2.0428027 0.07708916
 c(true_z0 = mean(y[z == 0]), true_z1 = mean(y[z == 1]))
-#>   true_z0   true_z1 
+#>   true_z0   true_z1
 #> 0.7795672 2.1040532
 ```
 
