@@ -48,8 +48,7 @@
 #' @keywords internal
 .var_nonprob_mc <- function(model_fitted, mc_method, parts_rand,
                             svydesign, family_outcome) {
-  B <- bread(model_fitted, method = mc_method)
-  S <- meat(model_fitted, method = mc_method)
+  V_psi <- stats::vcov(model_fitted, method = mc_method)
 
   xi_rand <- .build_xi(parts_rand$z_hat, parts_rand$x, model_fitted$K)
   psi     <- coef(model_fitted, method = mc_method)
@@ -62,5 +61,5 @@
   w     <- weights(svydesign)
   G_P   <- colSums(w * fam$mu.eta(eta) * xi_rand) / sum(w)
 
-  as.numeric(t(G_P) %*% B %*% S %*% t(B) %*% G_P) / stats::nobs(model_fitted)
+  as.numeric(t(G_P) %*% V_psi %*% G_P)
 }
