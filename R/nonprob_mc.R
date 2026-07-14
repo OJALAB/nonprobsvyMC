@@ -201,7 +201,7 @@ nonprob_mc <- function(data,
 
   # ---- outcome model on the non-probability sample --------------------
   # fit the requested correction last so that it is mcglm's default
-  # method for coef()/predict()/bread()/meat()
+  # method for coef()/predict()/vcov()
   methods_fit <- unique(c("naive", setdiff(c("bca", "bcm", "cs"), mc_method),
                           mc_method))
   if (verbose)
