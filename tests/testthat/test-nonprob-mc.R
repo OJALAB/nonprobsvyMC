@@ -61,6 +61,31 @@ test_that("nonprob_mc reproduces the manual public-API pipeline (binary)", {
   expect_gt(co$cs[1], co$naive[1])
 })
 
+test_that("frequency weights use the fitted method covariance", {
+  s <- make_setup(seed = 11, N = 10000, n_p = 500)
+  case_weights <- rep(1:3, length.out = nrow(s$df_np))
+
+  fit <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
+                    svydesign = s$des, family_outcome = "poisson",
+                    mc_method = "cs", Pi = s$Pi,
+                    case_weights = case_weights)
+  model <- fit$outcome[[1]]$model_fitted
+  xi <- cbind(s$des$variables$z, 1, s$des$variables$x1)
+  eta <- as.numeric(xi %*% coef(model, method = "cs"))
+  w <- weights(s$des)
+  G <- colSums(w * poisson()$mu.eta(eta) * xi) / sum(w)
+  V_psi <- stats::vcov(model, method = "cs")
+  expected <- as.numeric(t(G) %*% V_psi %*% G)
+
+  expect_equal(fit$SE$nonprob^2, expected, tolerance = 1e-10)
+  expect_equal(fit$case_weights, as.numeric(case_weights))
+
+  B <- sandwich::bread(model, method = "cs")
+  S <- sandwich::meat(model, method = "cs")
+  former <- as.numeric(t(G) %*% B %*% S %*% t(B) %*% G) / nobs(model)
+  expect_false(isTRUE(all.equal(expected, former, tolerance = 1e-8)))
+})
+
 test_that("nonprobsvy S3 methods work on the returned object", {
   s <- make_setup()
   fit <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
