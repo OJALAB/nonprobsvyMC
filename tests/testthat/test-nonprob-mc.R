@@ -51,8 +51,11 @@ test_that("nonprob_mc reproduces the manual public-API pipeline (binary)", {
   w <- weights(s$des)
   xi <- cbind(s$des$variables$z, 1, s$des$variables$x1)
   G <- colSums(w * poisson()$mu.eta(as.numeric(xi %*% coef(m))) * xi) / sum(w)
-  v_np <- as.numeric(t(G) %*% B %*% S %*% t(B) %*% G) / nobs(m)
-  expect_equal(fit$SE$nonprob^2, v_np, tolerance = 1e-10)
+  v_former <- as.numeric(t(G) %*% B %*% S %*% t(B) %*% G) / nobs(m)
+  V_psi <- stats::vcov(m, method = "cs")
+  v_vcov <- as.numeric(t(G) %*% V_psi %*% G)
+  expect_equal(v_vcov, v_former, tolerance = 1e-10)
+  expect_equal(fit$SE$nonprob^2, v_vcov, tolerance = 1e-10)
 
   # sanity: corrected estimate is close to the truth; z-coefficient is
   # de-attenuated relative to the naive fit
