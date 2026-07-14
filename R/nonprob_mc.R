@@ -31,15 +31,14 @@
 #' \strong{Variance.} \code{var_prob} is the design-based variance of the
 #' weighted mean of predictions, from \pkg{survey} (any design supported
 #' by \code{svydesign()}). \code{var_nonprob} accounts for the estimation
-#' of \eqn{\hat\psi} via the corrected-score linearization
-#' \deqn{\widehat{V}_{NP} = G_P^\top B \hat S B^\top G_P / n_{NP},}
-#' with \eqn{B} and \eqn{\hat S} the \code{\link[sandwich]{bread}} and
-#' \code{\link[sandwich]{meat}} of the \code{mcglm} fit and
+#' of \eqn{\hat\psi} via the method-specific linearization
+#' \deqn{\widehat{V}_{NP} = G_P^\top V_\psi G_P,}
+#' with \eqn{V_\psi} the method-specific coefficient covariance returned by
+#' \code{mismeasured}'s \code{vcov.mcglm()} method and
 #' \eqn{G_P = \hat N^{-1} \sum_{i \in S_P} w_i\, \dot\mu(\hat\psi^\top
-#' \xi_i)\, \xi_i}. For \code{mc_method = "cs"} this is the variance from
-#' the corrected-score mass-imputation theory; for \code{"naive"},
-#' \code{"bca"} and \code{"bcm"} it uses the naive sandwich, their
-#' asymptotic variance in the drifting regime.
+#' \xi_i)\, \xi_i}. This covariance accounts for optional frequency weights
+#' supplied through \code{case_weights}; it is already on the coefficient
+#' covariance scale and receives no additional sample-size normalization.
 #'
 #' \strong{The probability sample must carry the true covariate.} The
 #' column named inside \code{mc()} is taken at face value in
@@ -75,7 +74,8 @@
 #' @param p01,p10,pi_z,Pi Misclassification parameters, passed to
 #'   \code{\link[mismeasured]{mcglm}}; see \sQuote{Details}.
 #' @param case_weights Optional frequency weights for the non-probability
-#'   sample.
+#'   sample. They are passed to \code{mcglm()}, including its method-specific
+#'   coefficient covariance calculation.
 #' @param control_outcome,control_inference Control lists, as in
 #'   \code{\link[nonprobsvy]{nonprob}} (stored on the object; used by the
 #'   \code{nonprobsvy} methods).

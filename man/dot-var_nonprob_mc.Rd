@@ -7,10 +7,11 @@
 .var_nonprob_mc(model_fitted, mc_method, parts_rand, svydesign, family_outcome)
 }
 \description{
-Corrected-score linearization
-\eqn{G_P^\top B \hat S B^\top G_P / n_{NP}} with \eqn{B} and
-\eqn{\hat S} the sandwich bread and meat of the \code{mcglm} fit and
-\eqn{G_P} the design-weighted mean of \eqn{\dot\mu\,\xi} over the
-probability sample.
+Method-specific linearization \eqn{G_P^\top V_\psi G_P}, where
+\eqn{V_\psi} is the coefficient covariance returned by
+\code{mismeasured}'s \code{vcov.mcglm()} method and \eqn{G_P} is the
+design-weighted mean of \eqn{\dot\mu\,\xi} over the probability sample.
+The fitted covariance accounts for any frequency weights supplied to
+\code{mcglm}.
 }
 \keyword{internal}

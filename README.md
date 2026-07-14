@@ -105,10 +105,10 @@ fit$outcome[[1]]$model_fitted   # the underlying mcglm fit
 #> Methods: naive, bca, bcm, cs
 #> 
 #> Coefficients:
-#>         NAIVE    BCA      BCM      CS     
-#> gamma    0.7053   0.9144   1.0353   1.0101
-#> alpha0  -0.4489  -0.4914  -0.5151  -0.5189
-#> alpha1   0.6778   0.6738   0.6708   0.6716
+#>              NAIVE    BCA      BCM      CS
+#> gamma         0.7053   0.9144   1.0353   1.0101
+#> (Intercept)  -0.4489  -0.4914  -0.5151  -0.5189
+#> x1            0.6778   0.6738   0.6708   0.6716
 #> 
 #> Degrees of Freedom: 2913 Total (i.e. Null);  2910 Residual
 #> Null Deviance:     8090 
@@ -167,9 +167,10 @@ Misclassification parameters are passed as in `mcglm()`: `Pi` (inside
 `mc()` or as an argument), or `p01`/`p10`/`pi_z` for a binary `z`.
 
 The variance is `var_prob` (design-based, from **survey**) plus
-`var_nonprob` (corrected-score linearization of the outcome-model
-uncertainty, assembled from `sandwich::bread()`/`meat()` of the `mcglm`
-fit).
+`var_nonprob` (the probability-sample prediction gradient propagated
+through the method-specific coefficient covariance returned by
+`vcov.mcglm()`). Optional `case_weights` are frequency weights for the
+non-probability outcome fit and are handled by that covariance.
 
 ## Scope and roadmap
 

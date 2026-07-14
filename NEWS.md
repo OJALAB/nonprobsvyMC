@@ -1,5 +1,9 @@
 # nonprobsvyMC 0.1.0
 
+* Corrected `var_nonprob` for frequency-weighted outcome fits by propagating
+  the probability-sample prediction gradient through `vcov.mcglm()`; results
+  for unweighted fits are unchanged.
+
 * Factor `mc()` variables: `nonprob_mc()` now recodes the probability
   sample against the non-probability sample's factor levels (requires
   the level-aware `mc_parse_formula()` from mismeasured 0.7.0), so a
@@ -13,7 +17,7 @@
   `nonprob`-class objects compatible with the `nonprobsvy` methods
   (`print`, `summary`, `confint`, `nobs`, `weights`, `pop_size`).
 * Analytic variance: design-based `var_prob` from **survey** plus the
-  corrected-score linearization `var_nonprob` assembled from
-  `sandwich::bread()`/`meat()` of the outcome fit.
+  outcome-model linearization `var_nonprob` based on the method-specific
+  coefficient covariance of the outcome fit.
 * Supports binary and multicategory (K >= 3) misclassified covariates
   with known misclassification parameters.
