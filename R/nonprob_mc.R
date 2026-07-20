@@ -40,6 +40,23 @@
 #' supplied through \code{case_weights}; it is already on the coefficient
 #' covariance scale and receives no additional sample-size normalization.
 #'
+#' \strong{Known population totals or means instead of a probability
+#' sample.} When \code{pop_totals} (or \code{pop_means} with
+#' \code{pop_size}) is supplied instead of \code{svydesign}, the estimator
+#' plugs the population means of the regressors into the inverse link,
+#' \deqn{\hat{\bar Y} = \mu\!\left(\hat\psi^\top \bar\xi_N\right), \qquad
+#'   \bar\xi_N = \mathrm{pop\_totals} / N,}
+#' matching \code{nonprob()}'s mass-imputation estimator with
+#' \code{pop_totals}. For \code{family_outcome = "gaussian"} (identity
+#' link) this equals the population mean of the predictions exactly. For
+#' \code{"binomial"} and \code{"poisson"} the link is nonlinear, so
+#' \eqn{\mu(\hat\psi^\top \bar\xi_N) \neq N^{-1}\sum_i
+#' \mu(\hat\psi^\top \xi_i)} in general and the plug-in adds an
+#' approximation bias on top of the usual estimation error; a warning is
+#' issued. Prefer unit-level \code{svydesign} data for nonlinear families
+#' when available. The reported variance is the outcome-model component
+#' only (\code{var_prob = 0}): the totals are treated as known constants.
+#'
 #' \strong{The probability sample must carry the true covariate.} The
 #' column named inside \code{mc()} is taken at face value in
 #' \code{svydesign$variables}: pass the true category there. If the
@@ -59,9 +76,25 @@
 #' @param svydesign A \code{\link[survey]{svydesign}} object describing the
 #'   probability sample; its variables must include the covariates of
 #'   \code{outcome} with the \code{mc()} variable holding the \emph{true}
-#'   category.
-#' @param pop_size Optional fixed population size; defaults to the sum of
-#'   the design weights.
+#'   category. Alternatively supply \code{pop_totals} or \code{pop_means}
+#'   (see below); exactly one of the three must be given.
+#' @param pop_totals Optional named numeric vector of \emph{population}
+#'   totals of the outcome-model regressors, as in
+#'   \code{\link[nonprobsvy]{nonprob}}: the first element must be named
+#'   \code{"(Intercept)"} and hold the population size \eqn{N}, followed
+#'   by the totals of the \code{mc()} variable (its \emph{true} version)
+#'   and of the remaining covariates. For a binary integer-coded
+#'   \code{mc()} variable the total is named after the variable (e.g.
+#'   \code{z}); for \eqn{K > 2} integer coding use \code{z1, ..., z(K-1)}
+#'   (totals of the indicators \eqn{1(z = k)}); for a factor use the
+#'   \code{model.matrix} dummy names (e.g. \code{zyes}).
+#' @param pop_means Optional named numeric vector of population \emph{means}
+#'   of the regressors (no intercept element); requires \code{pop_size} and
+#'   is converted internally to \code{pop_totals}.
+#' @param pop_size Optional fixed population size; with \code{svydesign} it
+#'   defaults to the sum of the design weights, with \code{pop_totals} it
+#'   is taken from the \code{"(Intercept)"} element, and with
+#'   \code{pop_means} it is required.
 #' @param method_outcome Outcome-model method; only \code{"mcglm"} is
 #'   available.
 #' @param family_outcome Outcome family: \code{"gaussian"},
@@ -130,6 +163,8 @@
 nonprob_mc <- function(data,
                        outcome = NULL,
                        svydesign = NULL,
+                       pop_totals = NULL,
+                       pop_means = NULL,
                        pop_size = NULL,
                        method_outcome = c("mcglm"),
                        family_outcome = c("gaussian", "binomial", "poisson"),
@@ -155,9 +190,50 @@ nonprob_mc <- function(data,
          "e.g. y ~ mc(z, Pi) + x1.")
   if (!is.data.frame(data))
     stop("'data' must be a data.frame with the non-probability sample.")
-  if (!inherits(svydesign, "survey.design"))
+
+  # population-quantity validation, as in nonprobsvy::nonprob()
+  if (!is.null(pop_totals) && !is.vector(pop_totals))
+    stop("The `pop_totals` argument must be a vector.")
+  if (!is.null(pop_means) && !is.vector(pop_means))
+    stop("The `pop_means` argument must be a vector.")
+  if (!is.null(pop_size) &&
+      (!is.numeric(pop_size) || length(pop_size) != 1 || is.na(pop_size) ||
+       !is.finite(pop_size) || pop_size <= 0))
+    stop("The `pop_size` argument must be a positive numeric scalar.")
+  if (!is.null(pop_totals) && !is.null(pop_means))
+    stop("Specify one of the `pop_totals` or `pop_means` arguments, ",
+         "not both.")
+  if (!is.null(pop_means) && is.null(pop_size))
+    stop("The `pop_size` argument must be supplied when `pop_means` ",
+         "is supplied.")
+  if (!is.null(svydesign) && (!is.null(pop_totals) || !is.null(pop_means)))
+    stop("Specify either `svydesign` or `pop_totals`/`pop_means`, ",
+         "not both.")
+  if (is.null(svydesign) && is.null(pop_totals) && is.null(pop_means))
+    stop("Either `svydesign` or `pop_totals`/`pop_means` must be ",
+         "provided.")
+  if (!is.null(pop_totals) &&
+      (is.null(names(pop_totals)) || names(pop_totals)[1] != "(Intercept)"))
+    stop("`pop_totals` must be a named numeric vector whose first element ",
+         "is named `(Intercept)` (the population size N), followed by the ",
+         "covariate population totals.")
+  if (!is.null(pop_means) && is.null(names(pop_means)))
+    stop("`pop_means` must be a named numeric vector.")
+  if (!is.null(svydesign) && !inherits(svydesign, "survey.design"))
     stop("'svydesign' must be a survey::svydesign object ",
          "(the probability sample).")
+
+  if (is.null(pop_totals) && !is.null(pop_means)) {
+    pop_totals <- c(pop_size, pop_size * pop_means)
+    names(pop_totals) <- c("(Intercept)", names(pop_means))
+  } else if (!is.null(pop_totals)) {
+    pop_size <- unname(pop_totals["(Intercept)"])
+    if (!is.finite(pop_size) || pop_size <= 0)
+      stop("The `(Intercept)` element of `pop_totals` (the population ",
+           "size N) must be a positive number.")
+  }
+  if (!is.null(pop_size) && pop_size < nrow(data))
+    stop("The `pop_size` argument cannot be smaller than sample size.")
 
   # parse the mc() outcome formula on both samples; the probability
   # sample carries no outcome, mc_parse_formula() allows that. Evaluate
@@ -165,39 +241,70 @@ nonprob_mc <- function(data,
   # frame holds a (possibly NULL) 'Pi' argument that would shadow it.
   parts_nons <- mc_parse_formula(outcome, data, env = environment(outcome))
   if (is.null(Pi)) Pi <- parts_nons$Pi
-  vars_rand  <- svydesign$variables
   mc_var     <- .mc_variable_name(outcome)
-  if (!mc_var %in% names(vars_rand))
-    stop("The mc() variable '", mc_var, "' was not found in ",
-         "svydesign$variables. The probability sample must carry the ",
-         "TRUE category of '", mc_var, "'.")
-  # Both samples must code the mc() variable the same way; a factor in
-  # one and integer codes in the other would silently mis-align the
-  # categories with Pi.
-  z_fac_nons <- is.factor(data[[mc_var]]) || is.character(data[[mc_var]])
-  z_fac_rand <- is.factor(vars_rand[[mc_var]]) ||
-    is.character(vars_rand[[mc_var]])
-  if (z_fac_nons != z_fac_rand)
-    stop("The mc() variable '", mc_var, "' is ",
-         if (z_fac_nons) "a factor/character" else "integer-coded",
-         " in 'data' but ",
-         if (z_fac_rand) "a factor/character" else "integer-coded",
-         " in svydesign$variables; code it identically in both samples.")
-  # For factors, recode the probability sample AGAINST the training
-  # levels (mismeasured >= 0.7.0 errors on unseen levels).
-  parts_rand <- mc_parse_formula(outcome, vars_rand,
-                                 env = environment(outcome),
-                                 require_y = FALSE,
-                                 z_levels = parts_nons$z_levels,
-                                 x_levels = parts_nons$x_levels)
-  if (any(parts_rand$z_hat < 0L) || any(parts_rand$z_hat >= parts_nons$K))
-    stop("svydesign$variables$", mc_var, " has categories outside ",
-         "0, ..., K-1 (K = ", parts_nons$K, ").")
+
+  totals_only <- is.null(svydesign)
+  if (!totals_only) {
+    vars_rand  <- svydesign$variables
+    if (!mc_var %in% names(vars_rand))
+      stop("The mc() variable '", mc_var, "' was not found in ",
+           "svydesign$variables. The probability sample must carry the ",
+           "TRUE category of '", mc_var, "'.")
+    # Both samples must code the mc() variable the same way; a factor in
+    # one and integer codes in the other would silently mis-align the
+    # categories with Pi.
+    z_fac_nons <- is.factor(data[[mc_var]]) || is.character(data[[mc_var]])
+    z_fac_rand <- is.factor(vars_rand[[mc_var]]) ||
+      is.character(vars_rand[[mc_var]])
+    if (z_fac_nons != z_fac_rand)
+      stop("The mc() variable '", mc_var, "' is ",
+           if (z_fac_nons) "a factor/character" else "integer-coded",
+           " in 'data' but ",
+           if (z_fac_rand) "a factor/character" else "integer-coded",
+           " in svydesign$variables; code it identically in both samples.")
+    # For factors, recode the probability sample AGAINST the training
+    # levels (mismeasured >= 0.7.0 errors on unseen levels).
+    parts_rand <- mc_parse_formula(outcome, vars_rand,
+                                   env = environment(outcome),
+                                   require_y = FALSE,
+                                   z_levels = parts_nons$z_levels,
+                                   x_levels = parts_nons$x_levels)
+    if (any(parts_rand$z_hat < 0L) || any(parts_rand$z_hat >= parts_nons$K))
+      stop("svydesign$variables$", mc_var, " has categories outside ",
+           "0, ..., K-1 (K = ", parts_nons$K, ").")
+    n_rand <- nrow(vars_rand)
+  } else {
+    # totals-only path: align pop_totals with the xi = (z dummies, x)
+    # regressor layout of mcglm. Dummy names follow model.matrix
+    # conventions for factors and z1, ..., z(K-1) for K > 2 integers.
+    parts_rand <- NULL
+    n_rand <- 0L
+    gamma_names <-
+      if (!is.null(parts_nons$z_levels))
+        paste0(mc_var, parts_nons$z_levels[-1])
+      else if (parts_nons$K == 2L) mc_var
+      else paste0(mc_var, seq_len(parts_nons$K - 1L))
+    xi_names <- c(gamma_names, colnames(parts_nons$x))
+    missing_totals <- setdiff(xi_names, names(pop_totals))
+    if (length(missing_totals))
+      stop("Outcome model and population totals have different names; ",
+           "`pop_totals` is missing: ",
+           paste(missing_totals, collapse = ", "), ".")
+    pop_totals <- pop_totals[c("(Intercept)",
+                               setdiff(xi_names, "(Intercept)"))]
+    xi_bar <- unname(pop_totals[xi_names]) / pop_size
+    if (family_outcome != "gaussian")
+      warning("With `pop_totals`/`pop_means` and a nonlinear link (",
+              family_outcome, "), the population mean of the predictions ",
+              "is approximated by plugging the population means of the ",
+              "regressors into the inverse link; this can add bias on top ",
+              "of the usual estimation error. Prefer a unit-level ",
+              "`svydesign` probability sample when available.")
+  }
 
   y_name <- all.vars(outcome[[2]])
   y_nons <- parts_nons$y
   n_nons <- length(y_nons)
-  n_rand <- nrow(vars_rand)
 
   # ---- outcome model on the non-probability sample --------------------
   # fit the requested correction last so that it is mcglm's default
@@ -216,19 +323,39 @@ nonprob_mc <- function(data,
   # ---- predictions and point estimate ---------------------------------
   y_nons_pred <- predict(model_fitted, type = "response",
                          method = mc_method)
-  y_rand_pred <- predict(model_fitted, newdata = vars_rand,
-                         type = "response", method = mc_method)
   residuals_y <- as.numeric(y_nons - y_nons_pred)
 
-  svydesign_updated <- update(svydesign, .y_mc_hat = y_rand_pred)
-  svydesign_mean    <- svymean(~.y_mc_hat, svydesign_updated)
-  mu_hat <- as.numeric(svydesign_mean)
+  if (!totals_only) {
+    y_rand_pred <- predict(model_fitted, newdata = vars_rand,
+                           type = "response", method = mc_method)
+    svydesign_updated <- update(svydesign, .y_mc_hat = y_rand_pred)
+    svydesign_mean    <- svymean(~.y_mc_hat, svydesign_updated)
+    mu_hat <- as.numeric(svydesign_mean)
+  } else {
+    y_rand_pred <- NA
+    svydesign_updated <- NULL
+    fam <- switch(family_outcome,
+                  gaussian = gaussian(),
+                  binomial = binomial(),
+                  poisson  = poisson())
+    psi <- coef(model_fitted, method = mc_method)
+    if (length(psi) != length(xi_bar))
+      stop("Internal error: coefficient/pop_totals length mismatch.")
+    mu_hat <- as.numeric(fam$linkinv(sum(xi_bar * psi)))
+  }
 
   # ---- variance --------------------------------------------------------
   if (se) {
-    var_prob    <- as.numeric(attr(svydesign_mean, "var"))
-    var_nonprob <- .var_nonprob_mc(model_fitted, mc_method, parts_rand,
-                                   svydesign, family_outcome)
+    if (!totals_only) {
+      var_prob    <- as.numeric(attr(svydesign_mean, "var"))
+      var_nonprob <- .var_nonprob_mc(model_fitted, mc_method, parts_rand,
+                                     svydesign, family_outcome)
+    } else {
+      # totals are treated as known: no design-based component
+      var_prob    <- 0
+      var_nonprob <- .var_nonprob_mc_totals(model_fitted, mc_method,
+                                            xi_bar, family_outcome)
+    }
     var_total   <- var_prob + var_nonprob
     se_total    <- sqrt(var_total)
   } else {
@@ -240,10 +367,10 @@ nonprob_mc <- function(data,
 
   # ---- assemble the nonprob-class object -------------------------------
   X_nons <- .build_xi(parts_nons$z_hat, parts_nons$x, parts_nons$K)
-  X_rand <- .build_xi(parts_rand$z_hat, parts_rand$x, parts_nons$K)
-  w_rand <- weights(svydesign)
+  X_rand <- if (totals_only) NULL
+            else .build_xi(parts_rand$z_hat, parts_rand$x, parts_nons$K)
   pop_size_fixed <- !is.null(pop_size)
-  if (is.null(pop_size)) pop_size <- sum(w_rand)
+  if (is.null(pop_size)) pop_size <- sum(weights(svydesign))
 
   outcome_list <- list(
     model_fitted = model_fitted,
@@ -276,10 +403,10 @@ nonprob_mc <- function(data,
                                        row.names = y_name),
       nonprob_size        = n_nons,
       prob_size           = n_rand,
-      pop_size            = pop_size,
+      pop_size            = unname(pop_size),
       pop_size_fixed      = pop_size_fixed,
-      pop_totals          = NULL,
-      pop_means           = NULL,
+      pop_totals          = pop_totals,
+      pop_means           = pop_means,
       outcome             = stats::setNames(list(outcome_list), y_name),
       selection           = NULL,
       boot_sample         = NULL,

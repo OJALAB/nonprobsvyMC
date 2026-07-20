@@ -8,6 +8,8 @@ nonprob_mc(
   data,
   outcome = NULL,
   svydesign = NULL,
+  pop_totals = NULL,
+  pop_means = NULL,
   pop_size = NULL,
   method_outcome = c("mcglm"),
   family_outcome = c("gaussian", "binomial", "poisson"),
@@ -33,10 +35,28 @@ nonprob_mc(
 \item{svydesign}{A \code{\link[survey]{svydesign}} object describing the
 probability sample; its variables must include the covariates of
 \code{outcome} with the \code{mc()} variable holding the \emph{true}
-category.}
+category. Alternatively supply \code{pop_totals} or \code{pop_means}
+(see below); exactly one of the three must be given.}
 
-\item{pop_size}{Optional fixed population size; defaults to the sum of
-the design weights.}
+\item{pop_totals}{Optional named numeric vector of \emph{population}
+totals of the outcome-model regressors, as in
+\code{\link[nonprobsvy]{nonprob}}: the first element must be named
+\code{"(Intercept)"} and hold the population size \eqn{N}, followed
+by the totals of the \code{mc()} variable (its \emph{true} version)
+and of the remaining covariates. For a binary integer-coded
+\code{mc()} variable the total is named after the variable (e.g.
+\code{z}); for \eqn{K > 2} integer coding use \code{z1, ..., z(K-1)}
+(totals of the indicators \eqn{1(z = k)}); for a factor use the
+\code{model.matrix} dummy names (e.g. \code{zyes}).}
+
+\item{pop_means}{Optional named numeric vector of population \emph{means}
+of the regressors (no intercept element); requires \code{pop_size} and
+is converted internally to \code{pop_totals}.}
+
+\item{pop_size}{Optional fixed population size; with \code{svydesign} it
+defaults to the sum of the design weights, with \code{pop_totals} it
+is taken from the \code{"(Intercept)"} element, and with
+\code{pop_means} it is required.}
 
 \item{method_outcome}{Outcome-model method; only \code{"mcglm"} is
 available.}
@@ -112,6 +132,23 @@ with \eqn{V_\psi} the method-specific coefficient covariance returned by
 \xi_i)\, \xi_i}. This covariance accounts for optional frequency weights
 supplied through \code{case_weights}; it is already on the coefficient
 covariance scale and receives no additional sample-size normalization.
+
+\strong{Known population totals or means instead of a probability
+sample.} When \code{pop_totals} (or \code{pop_means} with
+\code{pop_size}) is supplied instead of \code{svydesign}, the estimator
+plugs the population means of the regressors into the inverse link,
+\deqn{\hat{\bar Y} = \mu\!\left(\hat\psi^\top \bar\xi_N\right), \qquad
+  \bar\xi_N = \mathrm{pop\_totals} / N,}
+matching \code{nonprob()}'s mass-imputation estimator with
+\code{pop_totals}. For \code{family_outcome = "gaussian"} (identity
+link) this equals the population mean of the predictions exactly. For
+\code{"binomial"} and \code{"poisson"} the link is nonlinear, so
+\eqn{\mu(\hat\psi^\top \bar\xi_N) \neq N^{-1}\sum_i
+\mu(\hat\psi^\top \xi_i)} in general and the plug-in adds an
+approximation bias on top of the usual estimation error; a warning is
+issued. Prefer unit-level \code{svydesign} data for nonlinear families
+when available. The reported variance is the outcome-model component
+only (\code{var_prob = 0}): the totals are treated as known constants.
 
 \strong{The probability sample must carry the true covariate.} The
 column named inside \code{mc()} is taken at face value in

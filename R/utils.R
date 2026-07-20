@@ -64,3 +64,23 @@
 
   as.numeric(t(G_P) %*% V_psi %*% G_P)
 }
+
+#' Outcome-model variance component with known population totals
+#'
+#' Same linearization as \code{.var_nonprob_mc()}, but the probability
+#' sample is replaced by the known regressor means
+#' \eqn{\bar\xi_N = \mathrm{pop\_totals}/N}, so
+#' \eqn{G_P = \dot\mu(\hat\psi^\top \bar\xi_N)\, \bar\xi_N}. The totals
+#' are treated as known constants (no design-based component).
+#' @keywords internal
+.var_nonprob_mc_totals <- function(model_fitted, mc_method, xi_bar,
+                                   family_outcome) {
+  V_psi <- stats::vcov(model_fitted, method = mc_method)
+  psi   <- coef(model_fitted, method = mc_method)
+  fam   <- switch(family_outcome,
+                  gaussian = gaussian(),
+                  binomial = binomial(),
+                  poisson  = poisson())
+  G_P <- as.numeric(fam$mu.eta(sum(xi_bar * psi))) * xi_bar
+  as.numeric(t(G_P) %*% V_psi %*% G_P)
+}

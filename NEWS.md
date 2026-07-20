@@ -1,5 +1,14 @@
 # nonprobsvyMC 0.1.0
 
+* `nonprob_mc()` now accepts known population totals or means instead of a
+  probability sample: new `pop_totals` and `pop_means` arguments (validated
+  as in `nonprobsvy::nonprob()`, with `pop_means` requiring `pop_size`).
+  The point estimate is the plug-in `linkinv(psi' * pop_totals / N)` and
+  the variance keeps only the outcome-model component (`var_prob = 0`);
+  without misclassification this reproduces `nonprob()`'s glm MI results.
+  Exact for `gaussian`; for `binomial`/`poisson` a warning notes the
+  additional approximation bias of plugging means into a nonlinear link.
+
 * Corrected `var_nonprob` for frequency-weighted outcome fits by propagating
   the probability-sample prediction gradient through `vcov.mcglm()`; results
   for unweighted fits are unchanged.
