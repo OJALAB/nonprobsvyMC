@@ -1,5 +1,20 @@
 # nonprobsvyMC 0.1.0
 
+* New `validation` argument of `nonprob_mc()`: misclassification
+  probabilities estimated from a validation sample that observes both the
+  true category and its proxy, either external (`list(z = , z_hat = )`,
+  independent of `data`) or internal (`list(z = , index = )`, a simple
+  random subsample of the rows of `data`, which stay in the outcome fit
+  through their proxies). `Pi` and `pi_z` are estimated by empirical
+  proportions (factor levels are recoded against the training levels) and
+  the corrected-score coefficient covariance from mismeasured's
+  validation-aware `vcov.mcglm()` -- the sandwich with the extra
+  `(n / n_V) D Sigma_eta D'` term and, for internal validation, the overlap
+  terms `Gamma D' + D Gamma'` -- is propagated to `var_nonprob`. Requires
+  `mc_method = "cs"`, unit `case_weights` and mismeasured (>= 0.7.1); the
+  fitted object records the validation type,
+  size and the estimated probabilities in `fit$outcome[[1]]$validation`.
+
 * `nonprob_mc()` now accepts known population totals or means instead of a
   probability sample: new `pop_totals` and `pop_means` arguments (validated
   as in `nonprobsvy::nonprob()`, with `pop_means` requiring `pop_size`).

@@ -66,8 +66,44 @@
 #' \strong{Misclassification parameters.} Supplied exactly as in
 #' \code{\link[mismeasured]{mcglm}}: a \eqn{K \times K} column-stochastic
 #' matrix \code{Pi} (inside \code{mc()} or as an argument), or
-#' \code{p01}/\code{p10}/\code{pi_z} in the binary case. They are treated
-#' as known; the reported variance conditions on them.
+#' \code{p01}/\code{p10}/\code{pi_z} in the binary case. Without a
+#' \code{validation} sample they are treated as known and the reported
+#' variance conditions on them.
+#'
+#' \strong{Misclassification probabilities estimated from a validation
+#' sample.} When \code{validation} is supplied, the misclassification
+#' matrix \eqn{\Pi} and the prevalence \eqn{\pi} are estimated by
+#' empirical proportions from a validation sample that observes both the
+#' true category and its proxy, and the corrected-score estimator
+#' (\code{mc_method = "cs"}, required) is fitted with these plug-in
+#' values \eqn{\hat\eta = (\hat\pi, \hat\Pi)}. The coefficient
+#' covariance \eqn{V_\psi} returned by \code{vcov.mcglm()} then accounts
+#' for the estimation of \eqn{\eta}. With \emph{external} validation
+#' (\code{list(z = , z_hat = )}: an independent sample of size
+#' \eqn{n_V} with the same misclassification probabilities as the
+#' non-probability sample)
+#' \deqn{\hat\Sigma_{\mathrm{ext}} = \hat J^{-1}\left\{\hat S +
+#'   \frac{n}{n_V}\hat D \hat\Sigma_\eta \hat D^\top\right\}
+#'   (\hat J^{-1})^\top,}
+#' and with \emph{internal} validation (\code{list(z = , index = )}: a
+#' simple random subsample of \eqn{n_V} rows of \code{data}, which stay
+#' in the outcome fit through their proxies)
+#' \deqn{\hat\Sigma_{\mathrm{int}} = \hat J^{-1}\left\{\hat S +
+#'   \frac{n}{n_V}\hat D \hat\Sigma_\eta \hat D^\top
+#'   + \hat\Gamma\hat D^\top + \hat D\hat\Gamma^\top\right\}
+#'   (\hat J^{-1})^\top,}
+#' where \eqn{\hat J} and \eqn{\hat S} are the bread and meat of the
+#' corrected score \eqn{\phi_i(\psi, \eta)}, \eqn{\hat D = n^{-1}
+#' \sum_i \partial\phi_i/\partial\eta^\top}, \eqn{\hat\Sigma_\eta}
+#' is the empirical covariance of the validation-sample influence
+#' functions of \eqn{\hat\eta}, and \eqn{\hat\Gamma} is the sample
+#' covariance between \eqn{\phi_i} and those influence functions over
+#' the validated rows (the overlap term). \eqn{V_\psi = n^{-1}
+#' \hat\Sigma} enters \code{var_nonprob} through the same prediction
+#' gradient as above. \code{Pi}, \code{p01}, \code{p10} and \code{pi_z}
+#' may be omitted (they are estimated from the validation sample); if
+#' supplied, they must equal the empirical estimates. Not available with
+#' non-unit \code{case_weights}. Requires \pkg{mismeasured} (>= 0.7.1).
 #'
 #' @param data A \code{data.frame} with the non-probability sample
 #'   (outcome, proxy covariate, auxiliary variables).
@@ -109,6 +145,15 @@
 #' @param case_weights Optional frequency weights for the non-probability
 #'   sample. They are passed to \code{mcglm()}, including its method-specific
 #'   coefficient covariance calculation.
+#' @param validation Optional validation sample used to estimate the
+#'   misclassification probabilities (see \sQuote{Details}). Either
+#'   \code{list(z = true, z_hat = proxy)} for an external validation
+#'   sample independent of \code{data}, or \code{list(z = true, index =
+#'   rows)} for an internal validation subsample, where \code{index} gives
+#'   the row numbers of \code{data} whose true category is \code{z}
+#'   (their proxies are taken from \code{data}). Categories are coded as
+#'   the \code{mc()} variable in \code{data}: integers \code{0, ...,
+#'   K-1} or the same factor levels. Requires \code{mc_method = "cs"}.
 #' @param control_outcome,control_inference Control lists, as in
 #'   \code{\link[nonprobsvy]{nonprob}} (stored on the object; used by the
 #'   \code{nonprobsvy} methods).
@@ -121,7 +166,9 @@
 #'   \code{summary()}, \code{confint()}, \code{nobs()}, \code{weights()}
 #'   and \code{pop_size()} from \pkg{nonprobsvy} work unchanged. The
 #'   \code{outcome} element stores the full \code{mcglm} fit
-#'   (\code{fit$outcome[[1]]$model_fitted}), and \code{svydesign} is the
+#'   (\code{fit$outcome[[1]]$model_fitted}) and, when a validation sample
+#'   was used, a \code{validation} list with its type, size and the
+#'   estimated \code{Pi} and \code{pi_z}; \code{svydesign} is the
 #'   updated design carrying the predictions in \code{.y_mc_hat} (useful
 #'   for domain estimation with \code{\link[survey]{svyby}}; note the
 #'   design-only variance there omits \code{var_nonprob}).
@@ -155,6 +202,16 @@
 #' fit
 #' summary(fit)
 #' cbind(naive = mean(y), corrected = fit$output$mean, true = mean(y))
+#'
+#' # misclassification probabilities estimated from an internal
+#' # validation subsample (true z known for 300 rows of df_np); the
+#' # variance then includes the validation uncertainty
+#' idx <- sample.int(nrow(df_np), 300)
+#' fit_v <- nonprob_mc(data = df_np, outcome = y ~ mc(z) + x1,
+#'                     svydesign = des, family_outcome = "poisson",
+#'                     validation = list(z = z[s_np][idx], index = idx))
+#' fit_v$outcome[[1]]$validation$Pi
+#' c(known_Pi = fit$output$SE, estimated_Pi = fit_v$output$SE)
 #' }
 #'
 #' @seealso \code{\link[nonprobsvy]{nonprob}},
@@ -174,6 +231,7 @@ nonprob_mc <- function(data,
                        pi_z = NULL,
                        Pi = NULL,
                        case_weights = NULL,
+                       validation = NULL,
                        control_outcome = control_out(),
                        control_inference = control_inf(),
                        verbose = FALSE,
@@ -242,6 +300,38 @@ nonprob_mc <- function(data,
   parts_nons <- mc_parse_formula(outcome, data, env = environment(outcome))
   if (is.null(Pi)) Pi <- parts_nons$Pi
   mc_var     <- .mc_variable_name(outcome)
+
+  # ---- validation sample: estimated misclassification probabilities ---
+  # The probabilities used by the corrected score must be the empirical
+  # proportions from the validation sample (mcglm enforces this), so they
+  # are estimated here; any user-supplied values must agree with them.
+  val <- NULL
+  if (!is.null(validation)) {
+    if (mc_method != "cs")
+      stop("`validation` is available only with mc_method = \"cs\": the ",
+           "variance with misclassification probabilities estimated from ",
+           "a validation sample is derived for the corrected-score ",
+           "estimator only.")
+    if (!is.null(case_weights) && any(case_weights != 1))
+      stop("`validation` cannot be combined with non-unit `case_weights`.")
+    val <- .prepare_validation(validation, parts_nons$z_levels,
+                               parts_nons$K, mc_var, parts_nons$z_hat)
+    mismatch <- function(supplied, estimated)
+      !is.null(supplied) &&
+        (length(supplied) != length(estimated) ||
+         any(!is.finite(supplied)) ||
+         max(abs(as.numeric(supplied) - as.numeric(estimated))) > 1e-8)
+    if (mismatch(Pi, val$Pi) || mismatch(pi_z, val$pi_z) ||
+        (parts_nons$K == 2L &&
+         (mismatch(p01, val$Pi[2, 1]) || mismatch(p10, val$Pi[1, 2]))))
+      stop("With `validation`, the misclassification probabilities are ",
+           "estimated from the validation sample; the supplied Pi/p01/",
+           "p10/pi_z differ from these empirical estimates. Omit them ",
+           "(also inside mc()) or pass the validation-sample estimates.")
+    Pi   <- unname(val$Pi)
+    pi_z <- unname(val$pi_z)
+    p01  <- p10 <- NULL
+  }
 
   totals_only <- is.null(svydesign)
   if (!totals_only) {
@@ -314,11 +404,21 @@ nonprob_mc <- function(data,
   if (verbose)
     message("Fitting mcglm (", family_outcome, ") with methods: ",
             paste(methods_fit, collapse = ", "))
-  model_fitted <- mcglm(outcome, data = data,
-                        family = family_outcome,
-                        method = methods_fit,
-                        p01 = p01, p10 = p10, pi_z = pi_z, Pi = Pi,
-                        weights = case_weights)
+  # (two explicit calls keep the stored mcglm call free of a NULL
+  # `validation` expression when no validation sample is used)
+  model_fitted <- if (is.null(val))
+    mcglm(outcome, data = data,
+          family = family_outcome,
+          method = methods_fit,
+          p01 = p01, p10 = p10, pi_z = pi_z, Pi = Pi,
+          weights = case_weights)
+  else
+    mcglm(outcome, data = data,
+          family = family_outcome,
+          method = methods_fit,
+          p01 = p01, p10 = p10, pi_z = pi_z, Pi = Pi,
+          weights = case_weights,
+          validation = val$mcglm)
 
   # ---- predictions and point estimate ---------------------------------
   y_nons_pred <- predict(model_fitted, type = "response",
@@ -377,7 +477,10 @@ nonprob_mc <- function(data,
     coefficients = coef(model_fitted, method = mc_method),
     family       = family_outcome,
     mc_method    = mc_method,
-    method       = "mcglm"
+    method       = "mcglm",
+    validation   = if (is.null(val)) NULL
+                   else list(type = val$type, n = val$n, Pi = val$Pi,
+                             pi_z = val$pi_z, index = val$mcglm$index)
   )
 
   structure(
@@ -417,7 +520,11 @@ nonprob_mc <- function(data,
       estimator           = "mi",
       outcome_formula     = list(outcome),
       estimator_method    = paste0("mcglm (", family_outcome, ", ",
-                                   mc_method, ")")
+                                   mc_method,
+                                   if (!is.null(val))
+                                     paste0("; ", val$type,
+                                            " validation, n_V = ", val$n),
+                                   ")")
     ),
     class = c("nonprob_mc", "nonprob")
   )

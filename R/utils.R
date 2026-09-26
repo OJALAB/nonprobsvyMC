@@ -84,3 +84,100 @@
   G_P <- as.numeric(fam$mu.eta(sum(xi_bar * psi))) * xi_bar
   as.numeric(t(G_P) %*% V_psi %*% G_P)
 }
+
+#' Recode and summarize a validation sample
+#'
+#' Turns the user-facing \code{validation} list of \code{nonprob_mc()}
+#' into the integer-coded list expected by \code{mcglm()}'s
+#' \code{validation} argument, recoding factor/character categories
+#' against the training levels of the \code{mc()} variable and checking
+#' an internal \code{index} against the rows of \code{data}. Also returns
+#' the empirical misclassification matrix \eqn{\hat\Pi} (rows: proxy,
+#' columns: true) and prevalence \eqn{\hat\pi} estimated from the
+#' validation sample, which are the plug-in probabilities the
+#' corrected-score variance of Theorems on external/internal validation
+#' refers to.
+#' @keywords internal
+.prepare_validation <- function(validation, z_levels, K, mc_var,
+                                z_hat_nons) {
+  if (!is.list(validation) || is.null(names(validation)) ||
+      any(names(validation) == "") ||
+      !all(names(validation) %in% c("z", "z_hat", "index")) ||
+      is.null(validation$z) ||
+      is.null(validation$z_hat) == is.null(validation$index))
+    stop("`validation` must be a list with elements `z` and `z_hat` ",
+         "(external validation sample) or `z` and `index` (internal ",
+         "validation subsample: row numbers of `data`).")
+
+  recode <- function(v, what) {
+    if (is.factor(v) || is.character(v)) {
+      if (is.null(z_levels))
+        stop("validation$", what, " is a factor/character but '", mc_var,
+             "' is integer-coded in 'data'; code them identically.")
+      idx <- match(as.character(v), z_levels)
+      if (anyNA(idx))
+        stop("validation$", what, " has level(s) ",
+             paste0("'", unique(as.character(v)[is.na(idx)]), "'",
+                    collapse = ", "),
+             " not among the levels of '", mc_var, "' in 'data' (",
+             paste(z_levels, collapse = ", "), ").")
+      idx - 1L
+    } else {
+      if (!is.null(z_levels))
+        stop("validation$", what, " is integer-coded but '", mc_var,
+             "' is a factor/character in 'data'; code them identically.")
+      if (!is.numeric(v) || !is.null(dim(v)) || anyNA(v) ||
+          any(v != round(v)) || any(v < 0 | v >= K))
+        stop("validation$", what, " must contain integer codes ",
+             "0, ..., K-1 (K = ", K, ").")
+      as.integer(v)
+    }
+  }
+
+  z   <- recode(validation$z, "z")
+  n_v <- length(z)
+  if (n_v < 2L)
+    stop("`validation` must contain at least two observations.")
+
+  if (!is.null(validation$index)) {
+    index <- validation$index
+    if (!is.numeric(index) || !is.null(dim(index)) || length(index) != n_v ||
+        anyNA(index) || any(index != round(index)) ||
+        any(index < 1 | index > length(z_hat_nons)) || anyDuplicated(index))
+      stop("validation$index must contain distinct row numbers of 'data', ",
+           "one per element of validation$z.")
+    index <- as.integer(index)
+    z_hat <- z_hat_nons[index]
+    type  <- "internal"
+  } else {
+    z_hat <- recode(validation$z_hat, "z_hat")
+    if (length(z_hat) != n_v)
+      stop("validation$z and validation$z_hat must have the same length.")
+    index <- NULL
+    type  <- "external"
+  }
+
+  # counts[j, l] = #{proxy = j - 1, true = l - 1}
+  counts <- matrix(tabulate(z_hat + 1L + K * z, nbins = K * K), K, K)
+  n_true <- colSums(counts)
+  if (any(n_true == 0)) {
+    labs <- if (is.null(z_levels)) seq_len(K) - 1L else z_levels
+    stop("Every true category of '", mc_var, "' must occur in ",
+         "validation$z; missing: ",
+         paste(labs[n_true == 0], collapse = ", "), ".")
+  }
+  Pi_hat <- sweep(counts, 2, n_true, "/")
+  pi_hat <- n_true / n_v
+  if (!is.null(z_levels)) {
+    dimnames(Pi_hat) <- list(z_levels, z_levels)
+    names(pi_hat)    <- z_levels
+  }
+
+  list(mcglm = if (type == "internal") list(z = z, index = index)
+               else list(z = z, z_hat = z_hat),
+       type  = type,
+       n     = n_v,
+       Pi    = Pi_hat,
+       pi_z  = if (K == 2L) unname(pi_hat[2L]) else pi_hat,
+       counts = counts)
+}

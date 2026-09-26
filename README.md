@@ -22,7 +22,7 @@ regular `nonprob` object.
 ``` r
 # install.packages("pak")
 pak::pak("nonprobsvy")             # CRAN, >= 0.3.0
-pak::pak("OJALAB/mismeasured")     # >= 0.7.0
+pak::pak("OJALAB/mismeasured")     # >= 0.7.1
 pak::pak("OJALAB/nonprobsvyMC")
 ```
 
@@ -159,6 +159,41 @@ c(true_z0 = mean(y[z == 0]), true_z1 = mean(y[z == 1]))
 #> 0.7795672 2.1040532
 ```
 
+## Misclassification probabilities estimated from a validation sample
+
+In practice `Pi` is rarely known. If the true category is observed for a
+**validation sample** (a subset of the non-probability sample, or an
+independent sample with the same misclassification mechanism), pass it
+through `validation` and drop `Pi` from `mc()`: the probabilities are
+estimated by empirical proportions from the validation sample, and the
+corrected-score variance then includes the validation uncertainty (and,
+for an internal subsample, the covariance from the overlap with the
+outcome fit). Here 300 rows of `df_np` are validated:
+
+``` r
+idx <- sample.int(nrow(df_np), 300)
+fit_v <- nonprob_mc(
+  data           = df_np,
+  outcome        = y ~ mc(z) + x1,
+  svydesign      = design,
+  family_outcome = "poisson",
+  mc_method      = "cs",
+  validation     = list(z = z[s_np][idx], index = idx)   # internal
+)
+fit_v$outcome[[1]]$validation$Pi                        # estimated Pi
+#>          [,1]       [,2]
+#> [1,] 0.718232 0.05882353
+#> [2,] 0.281768 0.94117647
+rbind(known_Pi = unlist(fit$SE), estimated_Pi = unlist(fit_v$SE))
+#>                    prob    nonprob
+#> known_Pi     0.03926187 0.02250434
+#> estimated_Pi 0.03870114 0.03495275
+```
+
+An external validation sample is given as
+`validation = list(z = true, z_hat = proxy)`. Both forms require
+`mc_method = "cs"`, no `case_weights`, and **mismeasured** \>= 0.7.1.
+
 ## Details
 
 The probability sample (`svydesign`) must carry the **true** category of
@@ -170,13 +205,16 @@ The variance is `var_prob` (design-based, from **survey**) plus
 `var_nonprob` (the probability-sample prediction gradient propagated
 through the method-specific coefficient covariance returned by
 `vcov.mcglm()`). Optional `case_weights` are frequency weights for the
-non-probability outcome fit and are handled by that covariance.
+non-probability outcome fit and are handled by that covariance. With
+`validation`, the corrected-score covariance is the validation-aware
+sandwich of `mcglm()`, so `var_nonprob` also carries the uncertainty of
+the estimated misclassification probabilities.
 
 ## Scope and roadmap
 
 Mass imputation only (no IPW/DR), canonical links
-(gaussian/binomial/poisson), K \>= 2 categories, known misclassification
-parameters. Planned: validation-sample estimated misclassification with
-the extra variance terms, proxy-only probability samples, bootstrap
-variance. See `PLAN.md` in the parent folder of the development repo for
-the design rationale and theory references.
+(gaussian/binomial/poisson), K \>= 2 categories, misclassification
+parameters known or estimated from a validation sample (corrected score
+only). Planned: proxy-only probability samples, bootstrap variance. See
+`PLAN.md` in the parent folder of the development repo for the design
+rationale and theory references.
