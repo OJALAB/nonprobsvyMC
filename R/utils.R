@@ -103,8 +103,8 @@
   if (!is.list(validation) || is.null(names(validation)) ||
       any(names(validation) == "") ||
       !all(names(validation) %in% c("z", "z_hat", "index")) ||
-      is.null(validation$z) ||
-      is.null(validation$z_hat) == is.null(validation$index))
+      is.null(validation[["z"]]) ||
+      is.null(validation[["z_hat"]]) == is.null(validation[["index"]]))
     stop("`validation` must be a list with elements `z` and `z_hat` ",
          "(external validation sample) or `z` and `index` (internal ",
          "validation subsample: row numbers of `data`).")
@@ -134,13 +134,15 @@
     }
   }
 
-  z   <- recode(validation$z, "z")
+  # exact [[ ]] access: `$` partial-matches, so a list without `z` but
+  # with `z_hat` would silently use the proxy as the true category
+  z   <- recode(validation[["z"]], "z")
   n_v <- length(z)
   if (n_v < 2L)
     stop("`validation` must contain at least two observations.")
 
-  if (!is.null(validation$index)) {
-    index <- validation$index
+  if (!is.null(validation[["index"]])) {
+    index <- validation[["index"]]
     if (!is.numeric(index) || !is.null(dim(index)) || length(index) != n_v ||
         anyNA(index) || any(index != round(index)) ||
         any(index < 1 | index > length(z_hat_nons)) || anyDuplicated(index))
@@ -150,7 +152,7 @@
     z_hat <- z_hat_nons[index]
     type  <- "internal"
   } else {
-    z_hat <- recode(validation$z_hat, "z_hat")
+    z_hat <- recode(validation[["z_hat"]], "z_hat")
     if (length(z_hat) != n_v)
       stop("validation$z and validation$z_hat must have the same length.")
     index <- NULL

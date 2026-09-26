@@ -105,6 +105,19 @@
 #' supplied, they must equal the empirical estimates. Not available with
 #' non-unit \code{case_weights}. Requires \pkg{mismeasured} (>= 0.7.1).
 #'
+#' The corrected score uses the \emph{prevalence} \eqn{\pi} of the true
+#' category in the non-probability sample, not only \eqn{\Pi}. Both are
+#' estimated from the validation sample, so an \emph{external} validation
+#' sample must come from the same population as \code{data} (e.g. a
+#' validated part of the same big-data source), with the same
+#' \eqn{(\pi, \Pi)}, as assumed by the theorem. Do not use the
+#' probability sample or a general-population sample for this purpose:
+#' when selection into the non-probability source is related to the
+#' misclassified variable, their prevalence differs from that of
+#' \code{data} and the correction is biased, even though \eqn{\Pi} itself
+#' would transport under non-differential misclassification. An
+#' \emph{internal} subsample of \code{data} has no such issue.
+#'
 #' @param data A \code{data.frame} with the non-probability sample
 #'   (outcome, proxy covariate, auxiliary variables).
 #' @param outcome Formula for the outcome model with exactly one
@@ -148,7 +161,9 @@
 #' @param validation Optional validation sample used to estimate the
 #'   misclassification probabilities (see \sQuote{Details}). Either
 #'   \code{list(z = true, z_hat = proxy)} for an external validation
-#'   sample independent of \code{data}, or \code{list(z = true, index =
+#'   sample independent of \code{data} but drawn from the same population
+#'   (same prevalence and misclassification probabilities; see
+#'   \sQuote{Details}), or \code{list(z = true, index =
 #'   rows)} for an internal validation subsample, where \code{index} gives
 #'   the row numbers of \code{data} whose true category is \code{z}
 #'   (their proxies are taken from \code{data}). Categories are coded as
@@ -156,7 +171,8 @@
 #'   K-1} or the same factor levels. Requires \code{mc_method = "cs"}.
 #' @param control_outcome,control_inference Control lists, as in
 #'   \code{\link[nonprobsvy]{nonprob}} (stored on the object; used by the
-#'   \code{nonprobsvy} methods).
+#'   \code{nonprobsvy} methods). \code{control_inference$alpha} sets the
+#'   level of the reported confidence interval (default 0.05).
 #' @param verbose Logical, print progress information.
 #' @param se Logical, compute the variance (default \code{TRUE}).
 #'
@@ -280,6 +296,10 @@ nonprob_mc <- function(data,
   if (!is.null(svydesign) && !inherits(svydesign, "survey.design"))
     stop("'svydesign' must be a survey::svydesign object ",
          "(the probability sample).")
+  alpha <- control_inference$alpha
+  if (is.null(alpha) || !is.numeric(alpha) || length(alpha) != 1L ||
+      !is.finite(alpha) || alpha <= 0 || alpha >= 1)
+    stop("`control_inference$alpha` must be a number in (0, 1).")
 
   if (is.null(pop_totals) && !is.null(pop_means)) {
     pop_totals <- c(pop_size, pop_size * pop_means)
@@ -462,7 +482,8 @@ nonprob_mc <- function(data,
     var_prob <- var_nonprob <- var_total <- se_total <- NA_real_
   }
 
-  alpha <- 1 - 0.95
+  # confidence level from control_inference (alpha = 0.05 by default),
+  # as in nonprob(); confint() recomputes the interval from the SE
   ci <- mu_hat + c(-1, 1) * qnorm(1 - alpha / 2) * se_total
 
   # ---- assemble the nonprob-class object -------------------------------

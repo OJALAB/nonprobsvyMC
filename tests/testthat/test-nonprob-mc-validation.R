@@ -159,6 +159,11 @@ test_that("malformed validation lists are rejected with clear messages", {
                svydesign = s$des, family_outcome = "poisson",
                validation = val)
   expect_error(run(list(z = v$z)), "must be a list with elements")
+  # `$` partial matching must not turn a forgotten `z` into the proxy
+  expect_error(run(list(z_hat = s$external$z_hat)),
+               "must be a list with elements")
+  expect_error(run(list(z_hat = s$external$z_hat, index = v$index)),
+               "must be a list with elements")
   expect_error(run(list(z = v$z, index = v$index, z_hat = v$z)),
                "must be a list with elements")
   expect_error(run(list(v$z, v$index)), "must be a list with elements")
@@ -237,6 +242,28 @@ test_that("multicategory (K = 3) validation works and matches mismeasured", {
   expect_equal(unname(fit$outcome[[1]]$validation$pi_z), unname(pr$pi_z))
   expect_length(fit$outcome[[1]]$validation$pi_z, 3L)
   expect_lt(abs(fit$output$mean - s$ybar), 4 * fit$output$SE)
+})
+
+test_that("control_inference$alpha sets the reported confidence level", {
+  s <- make_setup_v()
+  fit95 <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
+                      svydesign = s$des, family_outcome = "poisson",
+                      validation = s$internal)
+  fit90 <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
+                      svydesign = s$des, family_outcome = "poisson",
+                      validation = s$internal,
+                      control_inference = nonprobsvy::control_inf(alpha = 0.1))
+  expect_equal(fit95$output, fit90$output)
+  expect_equal(unname(unlist(fit95$confidence_interval)),
+               fit95$output$mean + c(-1, 1) * qnorm(0.975) * fit95$output$SE)
+  expect_equal(unname(unlist(fit90$confidence_interval)),
+               fit90$output$mean + c(-1, 1) * qnorm(0.95) * fit90$output$SE)
+  expect_error(
+    nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
+               svydesign = s$des, family_outcome = "poisson",
+               validation = s$internal,
+               control_inference = list(alpha = 2)),
+    "alpha")
 })
 
 test_that("validation works with known population totals", {

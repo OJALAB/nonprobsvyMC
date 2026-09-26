@@ -81,7 +81,9 @@ coefficient covariance calculation.}
 \item{validation}{Optional validation sample used to estimate the
 misclassification probabilities (see \sQuote{Details}). Either
 \code{list(z = true, z_hat = proxy)} for an external validation
-sample independent of \code{data}, or \code{list(z = true, index =
+sample independent of \code{data} but drawn from the same population
+(same prevalence and misclassification probabilities; see
+\sQuote{Details}), or \code{list(z = true, index =
 rows)} for an internal validation subsample, where \code{index} gives
 the row numbers of \code{data} whose true category is \code{z}
 (their proxies are taken from \code{data}). Categories are coded as
@@ -90,7 +92,8 @@ K-1} or the same factor levels. Requires \code{mc_method = "cs"}.}
 
 \item{control_outcome, control_inference}{Control lists, as in
 \code{\link[nonprobsvy]{nonprob}} (stored on the object; used by the
-\code{nonprobsvy} methods).}
+\code{nonprobsvy} methods). \code{control_inference$alpha} sets the
+level of the reported confidence interval (default 0.05).}
 
 \item{verbose}{Logical, print progress information.}
 
@@ -210,6 +213,19 @@ gradient as above. \code{Pi}, \code{p01}, \code{p10} and \code{pi_z}
 may be omitted (they are estimated from the validation sample); if
 supplied, they must equal the empirical estimates. Not available with
 non-unit \code{case_weights}. Requires \pkg{mismeasured} (>= 0.7.1).
+
+The corrected score uses the \emph{prevalence} \eqn{\pi} of the true
+category in the non-probability sample, not only \eqn{\Pi}. Both are
+estimated from the validation sample, so an \emph{external} validation
+sample must come from the same population as \code{data} (e.g. a
+validated part of the same big-data source), with the same
+\eqn{(\pi, \Pi)}, as assumed by the theorem. Do not use the
+probability sample or a general-population sample for this purpose:
+when selection into the non-probability source is related to the
+misclassified variable, their prevalence differs from that of
+\code{data} and the correction is biased, even though \eqn{\Pi} itself
+would transport under non-differential misclassification. An
+\emph{internal} subsample of \code{data} has no such issue.
 }
 \examples{
 \donttest{

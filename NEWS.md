@@ -15,6 +15,9 @@
   fitted object records the validation type,
   size and the estimated probabilities in `fit$outcome[[1]]$validation`.
 
+* The reported confidence interval now uses `control_inference$alpha`
+  (default 0.05), as in `nonprob()`, instead of a fixed 95% level.
+
 * `nonprob_mc()` now accepts known population totals or means instead of a
   probability sample: new `pop_totals` and `pop_means` arguments (validated
   as in `nonprobsvy::nonprob()`, with `pop_means` requiring `pop_size`).

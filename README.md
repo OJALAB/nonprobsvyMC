@@ -191,7 +191,13 @@ rbind(known_Pi = unlist(fit$SE), estimated_Pi = unlist(fit_v$SE))
 ```
 
 An external validation sample is given as
-`validation = list(z = true, z_hat = proxy)`. Both forms require
+`validation = list(z = true, z_hat = proxy)`. It must come from the
+**same population as the non-probability sample** (e.g. a validated part
+of the same big-data source): the corrected score also uses the
+prevalence of the true category, which is estimated from the validation
+sample, and the prevalence in the probability sample or the general
+population differs from that of `df_np` whenever selection into the
+non-probability source is related to `z`. Both forms require
 `mc_method = "cs"`, no `case_weights`, and **mismeasured** \>= 0.7.1.
 
 ## Details
