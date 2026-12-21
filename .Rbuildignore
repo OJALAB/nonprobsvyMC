@@ -3,3 +3,5 @@
 ^_playground$
 ^\.claude$
 ^\.DS_Store$
+^\.github$
+^codecov\.yml$
