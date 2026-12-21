@@ -45,6 +45,269 @@ pak::pak("OJALAB/mismeasured")     # >= 0.8.1
 pak::pak("OJALAB/nonprobsvyMC")
 ```
 
+## Usage at a glance
+
+The declarations below are not run. `df_np` (outcome `y`, proxy `z`,
+covariate `x1`), `design` (probability sample with the **true** `z`) and
+`Pi` are created in the [example](#example). The other objects are
+placeholders:
+
+- `idx`, `z_true`: row numbers of the validated rows of `df_np` and
+  their true categories;
+- `audit`: an external validation sample with columns `z`, `z_hat` and
+  `x1`;
+- `rho_x`, `p01_x`, `p10_x`: known probabilities, one value per row of
+  `df_np`;
+- `N`, `N_z1`, `T_x1`: the population size and the population totals of
+  the true `z` and of `x1`.
+
+### Known misclassification probabilities
+
+<table class='table'>
+<tr> <th>Scenario</th> <th>Example code</th> </tr>
+<tr>
+<td>
+Known misclassification matrix and prevalence
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  pi_z = 0.4
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+Known misclassification matrix; prevalence estimated from the proxies
+(its uncertainty enters the `"cs"` variance)
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  svydesign = design,
+  family_outcome = "poisson"
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+Binary `z` with known error rates instead of a matrix
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  p01 = 0.30, p10 = 0.05, pi_z = 0.4
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+Known covariate-dependent probabilities (binary `z`)
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  p01 = p01_x, p10 = p10_x, pi_z = rho_x
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+Bias-corrected estimator (BCA or BCM) instead of the corrected score
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  pi_z = 0.4,
+  mc_method = "bcm"
+)
+```
+</td>
+</tr>
+</table>
+
+### Misclassification probabilities estimated from a validation sample
+
+<table class='table'>
+<tr> <th>Scenario</th> <th>Example code</th> </tr>
+<tr>
+<td>
+Internal validation: a simple random subsample of `df_np`
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = z_true, index = idx)
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+External validation sample from the same population as `df_np`
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = audit$z, z_hat = audit$z_hat)
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+Prevalence that depends on covariates (internal validation)
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = z_true, index = idx),
+  prevalence_formula = ~ x1
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+Prevalence and misclassification that depend on covariates (external
+validation with the covariates)
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = mismeasured::validation_sample(
+    audit$z, audit$z_hat, data = audit
+  ),
+  prevalence_formula = ~ x1,
+  misclass_formula = ~ x1
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+Internal audit stratified by the proxy (design-weighted estimates)
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = mismeasured::validation_sample(
+    z_true, index = idx, strata = "z_hat"
+  )
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+Estimated probabilities treated as known (conditional variance, for
+comparison)
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = z_true, index = idx),
+  mc_control = mismeasured::control_mc(variance = "conditional")
+)
+```
+</td>
+</tr>
+</table>
+
+### Population totals or means instead of a probability sample
+
+<table class='table'>
+<tr> <th>Scenario</th> <th>Example code</th> </tr>
+<tr>
+<td>
+Population totals of the regressors (the true `z`)
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  pop_totals = c("(Intercept)" = N, z = N_z1, x1 = T_x1),
+  family_outcome = "gaussian",
+  pi_z = 0.4
+)
+```
+</td>
+</tr>
+<tr>
+<td>
+Population means and size
+</td>
+<td>
+```{r, eval = FALSE}
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  pop_means = c(z = N_z1 / N, x1 = T_x1 / N),
+  pop_size = N,
+  family_outcome = "gaussian",
+  pi_z = 0.4
+)
+```
+</td>
+</tr>
+</table>
+
+With totals or means, the estimate is the inverse link at the population
+means of the regressors, `linkinv(psi' * pop_totals / N)`, as in
+`nonprobsvy::nonprob()`, and `var_prob = 0`. This is the population mean
+of the predictions only for `family_outcome = "gaussian"`. For
+`"poisson"` and `"binomial"` it is a plug-in approximation whose bias
+does not shrink with the sample sizes and is not in the standard error
+(`nonprob_mc()` warns); prefer a probability sample (`svydesign`) for
+these families. The totals of `z` are those of the **true** category.
+
 ## Example
 
 A small simulation with a Poisson outcome and a binary covariate `z`
