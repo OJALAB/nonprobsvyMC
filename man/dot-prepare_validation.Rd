@@ -8,10 +8,11 @@
 }
 \description{
 Turns the user-facing \code{validation} list of \code{nonprob_mc()}
-into the integer-coded list expected by \code{mcglm()}'s
-\code{validation} argument, recoding factor/character categories
-against the training levels of the \code{mc()} variable and checking
-an internal \code{index} against the rows of \code{data}. Also returns
+into the list expected by \code{mcglm()}'s \code{validation} argument,
+recoding factor/character categories against the training levels of
+the \code{mc()} variable (they are passed on as those labels, which
+\code{mcglm()} matches by label) and checking an internal
+\code{index} against the rows of \code{data}. Also returns
 the empirical misclassification matrix \eqn{\hat\Pi} (rows: proxy,
 columns: true) and prevalence \eqn{\hat\pi} estimated from the
 validation sample, which are the plug-in probabilities the

@@ -88,10 +88,11 @@
 #' Recode and summarize a validation sample
 #'
 #' Turns the user-facing \code{validation} list of \code{nonprob_mc()}
-#' into the integer-coded list expected by \code{mcglm()}'s
-#' \code{validation} argument, recoding factor/character categories
-#' against the training levels of the \code{mc()} variable and checking
-#' an internal \code{index} against the rows of \code{data}. Also returns
+#' into the list expected by \code{mcglm()}'s \code{validation} argument,
+#' recoding factor/character categories against the training levels of
+#' the \code{mc()} variable (they are passed on as those labels, which
+#' \code{mcglm()} matches by label) and checking an internal
+#' \code{index} against the rows of \code{data}. Also returns
 #' the empirical misclassification matrix \eqn{\hat\Pi} (rows: proxy,
 #' columns: true) and prevalence \eqn{\hat\pi} estimated from the
 #' validation sample, which are the plug-in probabilities the
@@ -175,8 +176,11 @@
     names(pi_hat)    <- z_levels
   }
 
-  list(mcglm = if (type == "internal") list(z = z, index = index)
-               else list(z = z, z_hat = z_hat),
+  # mismeasured (>= 0.8.0) matches validation categories by label: the
+  # factor levels of the mc() variable, or "0", ..., "K-1" for integer codes
+  lab <- function(v) if (is.null(z_levels)) v else z_levels[v + 1L]
+  list(mcglm = if (type == "internal") list(z = lab(z), index = index)
+               else list(z = lab(z), z_hat = lab(z_hat)),
        type  = type,
        n     = n_v,
        Pi    = Pi_hat,
