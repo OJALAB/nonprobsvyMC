@@ -224,6 +224,19 @@ test_that("factor-coded mc() variables recode the validation sample against the 
     nonprob_mc(data = df_f, outcome = y ~ mc(z) + x1, svydesign = des_f,
                family_outcome = "poisson", validation = v_int),
     "integer-coded but 'z' is a factor")
+  expect_error(
+    nonprob_mc(data = df_f, outcome = y ~ mc(z) + x1, svydesign = des_f,
+               family_outcome = "poisson",
+               validation = list(z = rep("yes", length(v_int$z)),
+                                 index = v_int$index)),
+    "must occur in validation\\$z; missing: no")
+  # a validation_sample() object with labels: the estimates keep them
+  fit_o <- nonprob_mc(data = df_f, outcome = y ~ mc(z) + x1,
+                      svydesign = des_f, family_outcome = "poisson",
+                      validation = mismeasured::validation_sample(
+                        v_f$z, index = v_f$index))
+  expect_equal(fit_o$output, fit_f$output, tolerance = 1e-10)
+  expect_equal(dimnames(fit_o$outcome[[1]]$validation$Pi), list(lev, lev))
 })
 
 test_that("multicategory (K = 3) validation works and matches mismeasured", {
