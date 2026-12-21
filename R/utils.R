@@ -21,9 +21,10 @@
     invisible(NULL)
   }
   walk(formula[[3]])
+  # mc_parse_formula() rejects such a formula first
   if (is.null(found))
-    stop("'outcome' must contain exactly one mc() term, ",
-         "e.g. y ~ mc(z, Pi) + x1.")
+    stop("'outcome' must contain exactly one mc() term, ", # nocov
+         "e.g. y ~ mc(z, Pi) + x1.")                       # nocov
   found
 }
 
