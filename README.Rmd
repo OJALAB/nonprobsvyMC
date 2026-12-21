@@ -24,6 +24,7 @@ knitr::knit_hooks$set(output = function(x, options) {
 # nonprobsvyMC
 
 <!-- badges: start -->
+[![R-CMD-check](https://github.com/OJALAB/nonprobsvyMC/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/OJALAB/nonprobsvyMC/actions/workflows/R-CMD-check.yaml)
 [![test-coverage](https://github.com/OJALAB/nonprobsvyMC/actions/workflows/test-coverage.yaml/badge.svg)](https://github.com/OJALAB/nonprobsvyMC/actions/workflows/test-coverage.yaml)
 [![Codecov test coverage](https://codecov.io/gh/OJALAB/nonprobsvyMC/graph/badge.svg)](https://app.codecov.io/gh/OJALAB/nonprobsvyMC)
 <!-- badges: end -->
