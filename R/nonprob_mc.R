@@ -620,7 +620,7 @@ nonprob_mc <- function(data,
                   poisson  = poisson())
     psi <- coef(model_fitted, method = mc_method)
     if (length(psi) != length(xi_bar))
-      stop("Internal error: coefficient/pop_totals length mismatch.")
+      stop("Internal error: coefficient/pop_totals length mismatch.") # nocov
     mu_hat <- as.numeric(fam$linkinv(sum(xi_bar * psi)))
   }
 
