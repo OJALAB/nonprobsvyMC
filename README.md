@@ -4,6 +4,13 @@
 
 # nonprobsvyMC
 
+<!-- badges: start -->
+
+[![test-coverage](https://github.com/OJALAB/nonprobsvyMC/actions/workflows/test-coverage.yaml/badge.svg)](https://github.com/OJALAB/nonprobsvyMC/actions/workflows/test-coverage.yaml)
+[![Codecov test
+coverage](https://codecov.io/gh/OJALAB/nonprobsvyMC/graph/badge.svg)](https://app.codecov.io/gh/OJALAB/nonprobsvyMC)
+<!-- badges: end -->
+
 Misclassification-corrected mass imputation for non-probability samples:
 bridges [nonprobsvy](https://github.com/ncn-foreigners/nonprobsvy) with
 [mismeasured](https://github.com/OJALAB/mismeasured).
@@ -352,6 +359,33 @@ nonprob_mc(
 
 </tr>
 
+<tr>
+
+<td>
+
+Bootstrap variance (`control_inference`): each replicate resamples
+`df_np` with the validation sample and refits `mcglm()`; the probability
+sample enters through replicate weights. Also with known probabilities
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = z_true, index = idx),
+  control_inference = nonprobsvy::control_inf(var_method = "bootstrap",
+                                              num_boot = 500, cores = 4)
+)
+```
+
+</td>
+
+</tr>
+
 </table>
 
 ### Population totals or means instead of a probability sample
@@ -640,9 +674,9 @@ the estimated misclassification probabilities.
 Mass imputation only (no IPW/DR), canonical links
 (gaussian/binomial/poisson), K \>= 2 categories, misclassification
 parameters known or estimated from a validation sample (corrected score
-only). Planned: proxy-only probability samples, bootstrap variance. See
-`PLAN.md` in the parent folder of the development repo for the design
-rationale and theory references.
+only), analytic or bootstrap variance. Planned: proxy-only probability
+samples. See `PLAN.md` in the parent folder of the development repo for
+the design rationale and theory references.
 
 ## References
 
