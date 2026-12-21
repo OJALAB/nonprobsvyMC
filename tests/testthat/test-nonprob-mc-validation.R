@@ -62,9 +62,10 @@ test_that("internal and external validation propagate the validation-aware CS co
 
     # same plug-in probabilities, no validation: same point estimate,
     # smaller (conditional) variance
-    fit0 <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
+    Pi_hat <- pr$Pi
+    fit0 <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi_hat) + x1,
                        svydesign = s$des, family_outcome = "poisson",
-                       mc_method = "cs", Pi = pr$Pi, pi_z = pr$pi_z)
+                       mc_method = "cs", pi_z = pr$pi_z)
     expect_equal(fit$output$mean, fit0$output$mean, tolerance = 1e-10)
     expect_equal(fit$SE$prob, fit0$SE$prob, tolerance = 1e-10)
     expect_gt(fit$SE$nonprob, fit0$SE$nonprob)
@@ -101,12 +102,12 @@ test_that("supplied probabilities must equal the validation estimates", {
   fit <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
                     svydesign = s$des, family_outcome = "poisson",
                     validation = v)
-  # matching values are accepted (as argument and inside mc())
+  # matching values are accepted (inside mc() and as p01/p10)
   Pi_hat <- pr$Pi
-  fit_a <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
+  fit_a <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi_hat) + x1,
                       svydesign = s$des, family_outcome = "poisson",
-                      Pi = Pi_hat, pi_z = pr$pi_z, validation = v)
-  fit_f <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi_hat) + x1,
+                      pi_z = pr$pi_z, validation = v)
+  fit_f <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
                       svydesign = s$des, family_outcome = "poisson",
                       p01 = Pi_hat[2, 1], p10 = Pi_hat[1, 2],
                       validation = v)
@@ -223,6 +224,19 @@ test_that("factor-coded mc() variables recode the validation sample against the 
     nonprob_mc(data = df_f, outcome = y ~ mc(z) + x1, svydesign = des_f,
                family_outcome = "poisson", validation = v_int),
     "integer-coded but 'z' is a factor")
+  expect_error(
+    nonprob_mc(data = df_f, outcome = y ~ mc(z) + x1, svydesign = des_f,
+               family_outcome = "poisson",
+               validation = list(z = rep("yes", length(v_int$z)),
+                                 index = v_int$index)),
+    "must occur in validation\\$z; missing: no")
+  # a validation_sample() object with labels: the estimates keep them
+  fit_o <- nonprob_mc(data = df_f, outcome = y ~ mc(z) + x1,
+                      svydesign = des_f, family_outcome = "poisson",
+                      validation = mismeasured::validation_sample(
+                        v_f$z, index = v_f$index))
+  expect_equal(fit_o$output, fit_f$output, tolerance = 1e-10)
+  expect_equal(dimnames(fit_o$outcome[[1]]$validation$Pi), list(lev, lev))
 })
 
 test_that("multicategory (K = 3) validation works and matches mismeasured", {

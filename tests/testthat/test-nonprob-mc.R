@@ -33,7 +33,7 @@ test_that("nonprob_mc reproduces the manual public-API pipeline (binary)", {
   Pi <- s$Pi
   fit <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
                     svydesign = s$des, family_outcome = "poisson",
-                    mc_method = "cs", Pi = Pi)
+                    mc_method = "cs")
 
   # manual pipeline (as in the mismeasured POC)
   m  <- mismeasured::mcglm(y ~ mc(z, Pi) + x1, data = s$df_np,
@@ -66,11 +66,12 @@ test_that("nonprob_mc reproduces the manual public-API pipeline (binary)", {
 
 test_that("frequency weights use the fitted method covariance", {
   s <- make_setup(seed = 11, N = 10000, n_p = 500)
+  Pi <- s$Pi
   case_weights <- rep(1:3, length.out = nrow(s$df_np))
 
   fit <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
                     svydesign = s$des, family_outcome = "poisson",
-                    mc_method = "cs", Pi = s$Pi,
+                    mc_method = "cs",
                     case_weights = case_weights)
   model <- fit$outcome[[1]]$model_fitted
   xi <- cbind(s$des$variables$z, 1, s$des$variables$x1)
@@ -91,9 +92,9 @@ test_that("frequency weights use the fitted method covariance", {
 
 test_that("nonprobsvy S3 methods work on the returned object", {
   s <- make_setup()
+  Pi <- s$Pi
   fit <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
-                    svydesign = s$des, family_outcome = "poisson",
-                    Pi = s$Pi)
+                    svydesign = s$des, family_outcome = "poisson")
   expect_s3_class(fit, "nonprob")
   expect_output(print(fit), "mass imputation")
   expect_output(print(fit), "mcglm \\(poisson, cs\\)")
@@ -107,9 +108,10 @@ test_that("nonprobsvy S3 methods work on the returned object", {
 
 test_that("multicategory (K = 3) works end to end", {
   s <- make_setup(seed = 4, K = 3)
+  Pi <- s$Pi
   fit <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
                     svydesign = s$des, family_outcome = "poisson",
-                    mc_method = "cs", Pi = s$Pi, pi_z = s$pi_z)
+                    mc_method = "cs", pi_z = s$pi_z)
   expect_true(is.finite(fit$output$mean) && is.finite(fit$output$SE))
   expect_lt(abs(fit$output$mean - s$ybar), 4 * fit$output$SE)
   expect_length(fit$outcome[[1]]$coefficients, 4L)  # gamma1, gamma2, alpha0, alpha1
@@ -117,35 +119,59 @@ test_that("multicategory (K = 3) works end to end", {
 
 test_that("mc_method selects the estimator; se = FALSE skips variance", {
   s <- make_setup()
+  Pi <- s$Pi
   fit_n <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
                       svydesign = s$des, family_outcome = "poisson",
-                      mc_method = "naive", Pi = s$Pi, se = FALSE)
+                      mc_method = "naive", se = FALSE)
   fit_c <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
                       svydesign = s$des, family_outcome = "poisson",
-                      mc_method = "cs", Pi = s$Pi, se = FALSE)
+                      mc_method = "cs", se = FALSE)
   expect_false(fit_n$output$mean == fit_c$output$mean)
   expect_true(is.na(fit_n$output$SE))
 })
 
 test_that("informative errors on bad input", {
   s <- make_setup()
+  Pi <- s$Pi
   expect_error(nonprob_mc(data = s$df_np, outcome = y ~ z + x1,
                           svydesign = s$des, family_outcome = "poisson"),
                "mc\\(\\) term")
   des_noz <- svydesign(ids = ~1, weights = rep(1, 50),
                        data = data.frame(x1 = rnorm(50)))
   expect_error(nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
-                          svydesign = des_noz, family_outcome = "poisson",
-                          Pi = s$Pi),
+                          svydesign = des_noz, family_outcome = "poisson"),
                "TRUE category")
   expect_error(nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
                           svydesign = "not a design",
                           family_outcome = "poisson"),
                "svydesign")
+  # the matrix comes from mc() only: a missing one is named, and it is
+  # not combined with p01/p10
+  expect_error(nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi_typo) + x1,
+                          svydesign = s$des, family_outcome = "poisson"),
+               "`Pi_typo` in mc\\(\\) was not found")
+  expect_error(nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
+                          svydesign = s$des, family_outcome = "poisson",
+                          p01 = 0.2),
+               "not both")
+  expect_error(nonprob_mc(data = s$df_np, outcome = "y ~ mc(z, Pi) + x1",
+                          svydesign = s$des, family_outcome = "poisson"),
+               "must be a formula")
+  expect_error(nonprob_mc(data = as.list(s$df_np),
+                          outcome = y ~ mc(z, Pi) + x1,
+                          svydesign = s$des, family_outcome = "poisson"),
+               "must be a data.frame")
+  # the probability sample's categories must be those of the proxy
+  des_k <- s$des
+  des_k$variables$z[1] <- 2L
+  expect_error(nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
+                          svydesign = des_k, family_outcome = "poisson"),
+               "categories outside 0, ..., K-1")
 })
 
 test_that("factor mc() variable: consistent coding enforced, levels aligned", {
   s <- make_setup(seed = 8)
+  Pi <- s$Pi
   df_f <- s$df_np
   df_f$z <- factor(df_f$z, levels = 0:1, labels = c("no", "yes"))
   des_f <- s$des
@@ -154,10 +180,10 @@ test_that("factor mc() variable: consistent coding enforced, levels aligned", {
 
   fit_f <- nonprob_mc(data = df_f, outcome = y ~ mc(z, Pi) + x1,
                       svydesign = des_f, family_outcome = "poisson",
-                      mc_method = "cs", Pi = s$Pi)
+                      mc_method = "cs")
   fit_i <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
                       svydesign = s$des, family_outcome = "poisson",
-                      mc_method = "cs", Pi = s$Pi)
+                      mc_method = "cs")
   expect_equal(fit_f$output$mean, fit_i$output$mean, tolerance = 1e-10)
   expect_equal(fit_f$output$SE, fit_i$output$SE, tolerance = 1e-10)
 
@@ -167,12 +193,16 @@ test_that("factor mc() variable: consistent coding enforced, levels aligned", {
                               levels = c("yes", "no"))
   fit_r <- nonprob_mc(data = df_f, outcome = y ~ mc(z, Pi) + x1,
                       svydesign = des_r, family_outcome = "poisson",
-                      mc_method = "cs", Pi = s$Pi)
+                      mc_method = "cs")
   expect_equal(fit_r$output$mean, fit_f$output$mean, tolerance = 1e-10)
 
   # mixed coding (factor in one sample, integer in the other) errors
   expect_error(
     nonprob_mc(data = df_f, outcome = y ~ mc(z, Pi) + x1,
-               svydesign = s$des, family_outcome = "poisson", Pi = s$Pi),
-    "code it identically")
+               svydesign = s$des, family_outcome = "poisson"),
+    "a factor/character in 'data' but integer-coded")
+  expect_error(
+    nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
+               svydesign = des_f, family_outcome = "poisson"),
+    "integer-coded in 'data' but a factor/character")
 })

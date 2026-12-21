@@ -2,15 +2,18 @@
 # Internal helpers for nonprob_mc()
 # ---------------------------------------------------------------------------
 
-#' Name of the variable inside the mc() term of a formula
+#' The mc() term of a formula
+#'
+#' @return The \code{mc(variable, matrix)} call; its second element is the
+#'   variable and its third, when present, the misclassification matrix.
 #' @keywords internal
-.mc_variable_name <- function(formula) {
+.mc_call <- function(formula) {
   found <- NULL
   walk <- function(node) {
     if (is.call(node)) {
       op <- deparse(node[[1]])
       if (op == "mc") {
-        found <<- deparse(node[[2]])
+        found <<- node
         return(invisible(NULL))
       }
       for (i in seq_along(node)[-1]) walk(node[[i]])
@@ -18,11 +21,16 @@
     invisible(NULL)
   }
   walk(formula[[3]])
+  # mc_parse_formula() rejects such a formula first
   if (is.null(found))
-    stop("'outcome' must contain exactly one mc() term, ",
-         "e.g. y ~ mc(z, Pi) + x1.")
+    stop("'outcome' must contain exactly one mc() term, ", # nocov
+         "e.g. y ~ mc(z, Pi) + x1.")                       # nocov
   found
 }
+
+#' Name of the variable inside the mc() term of a formula
+#' @keywords internal
+.mc_variable_name <- function(formula) deparse(.mc_call(formula)[[2]])
 
 #' Design matrix in mcglm coefficient order: (z dummies, x)
 #'
@@ -88,10 +96,11 @@
 #' Recode and summarize a validation sample
 #'
 #' Turns the user-facing \code{validation} list of \code{nonprob_mc()}
-#' into the integer-coded list expected by \code{mcglm()}'s
-#' \code{validation} argument, recoding factor/character categories
-#' against the training levels of the \code{mc()} variable and checking
-#' an internal \code{index} against the rows of \code{data}. Also returns
+#' into the list expected by \code{mcglm()}'s \code{validation} argument,
+#' recoding factor/character categories against the training levels of
+#' the \code{mc()} variable (they are passed on as those labels, which
+#' \code{mcglm()} matches by label) and checking an internal
+#' \code{index} against the rows of \code{data}. Also returns
 #' the empirical misclassification matrix \eqn{\hat\Pi} (rows: proxy,
 #' columns: true) and prevalence \eqn{\hat\pi} estimated from the
 #' validation sample, which are the plug-in probabilities the
@@ -175,8 +184,11 @@
     names(pi_hat)    <- z_levels
   }
 
-  list(mcglm = if (type == "internal") list(z = z, index = index)
-               else list(z = z, z_hat = z_hat),
+  # mismeasured (>= 0.8.0) matches validation categories by label: the
+  # factor levels of the mc() variable, or "0", ..., "K-1" for integer codes
+  lab <- function(v) if (is.null(z_levels)) v else z_levels[v + 1L]
+  list(mcglm = if (type == "internal") list(z = lab(z), index = index)
+               else list(z = lab(z), z_hat = lab(z_hat)),
        type  = type,
        n     = n_v,
        Pi    = Pi_hat,

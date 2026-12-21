@@ -17,9 +17,11 @@ nonprob_mc(
   p01 = NULL,
   p10 = NULL,
   pi_z = NULL,
-  Pi = NULL,
   case_weights = NULL,
   validation = NULL,
+  prevalence_formula = NULL,
+  misclass_formula = NULL,
+  mc_control = NULL,
   control_outcome = control_out(),
   control_inference = control_inf(),
   verbose = FALSE,
@@ -31,7 +33,10 @@ nonprob_mc(
 (outcome, proxy covariate, auxiliary variables).}
 
 \item{outcome}{Formula for the outcome model with exactly one
-\code{\link[mismeasured]{mc}} term, e.g. \code{y ~ mc(z, Pi) + x1}.}
+\code{\link[mismeasured]{mc}} term, e.g. \code{y ~ mc(z, Pi) + x1},
+which carries the known misclassification matrix \code{Pi}. Write
+\code{mc(z)} when \code{p01}/\code{p10} or \code{validation} supply
+the misclassification probabilities instead.}
 
 \item{svydesign}{A \code{\link[survey]{svydesign}} object describing the
 probability sample; its variables must include the covariates of
@@ -71,8 +76,18 @@ by the correction theory).}
 or \code{"naive"}. All requested corrections are kept in the fitted
 outcome model for diagnostics.}
 
-\item{p01, p10, pi_z, Pi}{Misclassification parameters, passed to
-\code{\link[mismeasured]{mcglm}}; see \sQuote{Details}.}
+\item{p01, p10}{For a binary \code{z}, the known false-positive and
+false-negative probabilities \eqn{P(\hat z = 1 \mid z = 0)} and
+\eqn{P(\hat z = 0 \mid z = 1)}, instead of a matrix in \code{mc()};
+one value, or one per row of \code{data} (covariate-dependent). They
+require \code{pi_z}. Passed to \code{\link[mismeasured]{mcglm}}.}
+
+\item{pi_z}{Known prevalence of the true category in the
+non-probability sample: \eqn{P(z = 1)} for a binary \code{z}, one
+value or one per row of \code{data} (covariate-dependent), or a
+vector of the \eqn{K} class probabilities. Omitted with a matrix in
+\code{mc()}, it is estimated from the proxies (see
+\sQuote{Details}). Passed to \code{\link[mismeasured]{mcglm}}.}
 
 \item{case_weights}{Optional frequency weights for the non-probability
 sample. They are passed to \code{mcglm()}, including its method-specific
@@ -88,12 +103,32 @@ rows)} for an internal validation subsample, where \code{index} gives
 the row numbers of \code{data} whose true category is \code{z}
 (their proxies are taken from \code{data}). Categories are coded as
 the \code{mc()} variable in \code{data}: integers \code{0, ...,
-K-1} or the same factor levels. Requires \code{mc_method = "cs"}.}
+K-1} or the same factor levels. Alternatively a
+\code{\link[mismeasured]{validation_sample}} object, e.g. for a
+weighted or stratified audit, or for an external sample with the
+covariates of \code{prevalence_formula}/\code{misclass_formula}
+(\code{data = }). Requires \code{mc_method = "cs"}.}
+
+\item{prevalence_formula, misclass_formula}{Optional one-sided formulas
+(e.g. \code{~ x1}) for a prevalence and misclassification
+probabilities that depend on covariates, estimated from
+\code{validation} by \code{\link[mismeasured]{mcglm}}. Require
+\code{validation}; see \sQuote{Details}.}
+
+\item{mc_control}{Optional \code{\link[mismeasured]{control_mc}}
+object passed to \code{mcglm()}: how the misclassification
+probabilities are estimated and how their uncertainty enters the
+coefficient covariance that \code{var_nonprob} uses. \code{NULL}
+(default) uses \code{mcglm()}'s defaults.}
 
 \item{control_outcome, control_inference}{Control lists, as in
 \code{\link[nonprobsvy]{nonprob}} (stored on the object; used by the
 \code{nonprobsvy} methods). \code{control_inference$alpha} sets the
-level of the reported confidence interval (default 0.05).}
+level of the reported confidence interval (default 0.05);
+\code{var_method = "bootstrap"} estimates the variance by resampling,
+with \code{num_boot}, \code{rep_type}, \code{cores} and
+\code{keep_boot} (see \sQuote{Details}). Its other elements are not
+used.}
 
 \item{verbose}{Logical, print progress information.}
 
@@ -107,11 +142,16 @@ An object of classes \code{nonprob} and \code{nonprob_mc} with
   and \code{pop_size()} from \pkg{nonprobsvy} work unchanged. The
   \code{outcome} element stores the full \code{mcglm} fit
   (\code{fit$outcome[[1]]$model_fitted}) and, when a validation sample
-  was used, a \code{validation} list with its type, size and the
-  estimated \code{Pi} and \code{pi_z}; \code{svydesign} is the
+  was used, a \code{validation} list with its type, size, the
+  estimated \code{Pi} and \code{pi_z} (\code{NULL} when they depend on
+  covariates; the per-row values are in
+  \code{model_fitted$misclass}) and the formulas; \code{svydesign} is the
   updated design carrying the predictions in \code{.y_mc_hat} (useful
   for domain estimation with \code{\link[survey]{svyby}}; note the
-  design-only variance there omits \code{var_nonprob}).
+  design-only variance there omits \code{var_nonprob}). With the
+  bootstrap, \code{boot_sample} holds the replicate estimates of the
+  whole estimator (a one-column matrix; \code{NULL} unless
+  \code{rep_type = "subbootstrap"} or population totals are used).
 }
 \description{
 Estimates the population mean of an outcome observed only in a
@@ -172,12 +212,36 @@ column named inside \code{mc()} is taken at face value in
 probability sample also only has a proxy, the returned estimator does
 not correct for that (a marginalization extension is planned).
 
-\strong{Misclassification parameters.} Supplied exactly as in
-\code{\link[mismeasured]{mcglm}}: a \eqn{K \times K} column-stochastic
-matrix \code{Pi} (inside \code{mc()} or as an argument), or
-\code{p01}/\code{p10}/\code{pi_z} in the binary case. Without a
-\code{validation} sample they are treated as known and the reported
-variance conditions on them.
+\strong{Misclassification parameters.} The \eqn{K \times K}
+column-stochastic misclassification matrix, with \code{Pi[j, l]} the
+probability that the proxy is category \eqn{j - 1} when the true
+category is \eqn{l - 1}, is given in the formula, \code{mc(z, Pi)}. For
+a binary \code{z}, \code{p01} and \code{p10} may be given instead (not
+together with a matrix). The prevalence of the true category is given
+by \code{pi_z}. Without a \code{validation} sample the supplied values
+are treated as known and the reported variance conditions on them.
+
+The corrected score uses the prevalence \eqn{\rho(x) = P(z = 1 \mid x)}
+of the true category in the non-probability sample, not only the
+misclassification probabilities: in the binary case its drift
+correction has \eqn{c_1 = p_{01}(1 - \rho)} and
+\eqn{c_2 = p_{01}(1 - \rho) - p_{10}\rho}. A single \code{pi_z} (and
+single \code{p01}, \code{p10}) therefore assumes that these
+probabilities do not depend on the covariates; when the true category
+depends on them, the estimator is biased. For known
+covariate-dependent probabilities in the binary case give \code{pi_z},
+and if needed \code{p01} and \code{p10} (then without a matrix in
+\code{mc()}), as one value per row of \code{data}; to estimate them
+from a validation sample use \code{prevalence_formula} and
+\code{misclass_formula} (see below).
+
+When the matrix is supplied without \code{pi_z}, \code{mcglm()}
+estimates a single prevalence from the proxies of \code{data}
+(\eqn{\Pi^{-1}} times the proxy shares, by EM). For
+\code{mc_method = "cs"} the sampling variance of this estimate is
+included in \eqn{V_\psi} and so in \code{var_nonprob}; \code{"bca"}
+and \code{"bcm"} keep their drifting-regime variance. With \code{p01}
+and \code{p10} instead of a matrix, \code{pi_z} is required.
 
 \strong{Misclassification probabilities estimated from a validation
 sample.} When \code{validation} is supplied, the misclassification
@@ -209,10 +273,43 @@ functions of \eqn{\hat\eta}, and \eqn{\hat\Gamma} is the sample
 covariance between \eqn{\phi_i} and those influence functions over
 the validated rows (the overlap term). \eqn{V_\psi = n^{-1}
 \hat\Sigma} enters \code{var_nonprob} through the same prediction
-gradient as above. \code{Pi}, \code{p01}, \code{p10} and \code{pi_z}
-may be omitted (they are estimated from the validation sample); if
+gradient as above. The matrix in \code{mc()} and \code{p01},
+\code{p10} and \code{pi_z} may be omitted (they are estimated from the validation sample); if
 supplied, they must equal the empirical estimates. Not available with
-non-unit \code{case_weights}. Requires \pkg{mismeasured} (>= 0.7.1).
+non-unit \code{case_weights}.
+
+\strong{Covariate-dependent probabilities from the validation
+sample.} With \code{prevalence_formula} (e.g. \code{~ x1}) and/or
+\code{misclass_formula}, \code{mcglm()} fits regression models for the
+prevalence \eqn{\rho(x)} and the misclassification probabilities on
+the validation sample and uses the per-row probabilities in the
+corrected score. With \eqn{w(x)} the covariates of these models, they
+are the working models \eqn{\rho(x; \eta_\rho)}, \eqn{p_{01}(x;
+\eta_{01})} and \eqn{p_{10}(x; \eta_{10})}; the constant case above is
+\eqn{w \equiv 1}. Their coefficients \eqn{\eta} enter the stacked
+sandwich, so \eqn{V_\psi} (and \code{var_nonprob}) accounts for their
+estimation.
+The matrix in \code{mc()} and \code{p01}, \code{p10} and \code{pi_z}
+must then be omitted. The model variables are taken from \code{data}; for an
+external sample they are needed for the audited units too, so pass
+\code{validation = mismeasured::validation_sample(z, z_hat, data = )}.
+The validation sample must share the conditional prevalence and
+misclassification probabilities given \eqn{w(x)} with \code{data}
+(e.g. a subsample of \code{data} selected with probabilities that
+depend on \eqn{x} only). \code{mcglm()} warns when an internal
+validation sample shows that the true category depends on the
+covariates of the outcome model while the prevalence is held
+constant.
+
+\strong{Validation sample objects.} \code{validation} may also be a
+\code{\link[mismeasured]{validation_sample}} object, which can carry
+design weights or strata (e.g. an audit stratified by the proxy, or an
+internal subsample drawn with covariate-dependent probabilities) and
+the covariates of an external sample. It is passed to \code{mcglm()}
+unchanged, which estimates the misclassification probabilities from it
+(design-weighted); the matrix in \code{mc()} and \code{p01},
+\code{p10} and \code{pi_z} must be omitted. For a simple random validation sample it gives the
+same result as the list form.
 
 The corrected score uses the \emph{prevalence} \eqn{\pi} of the true
 category in the non-probability sample, not only \eqn{\Pi}. Both are
@@ -226,6 +323,31 @@ misclassified variable, their prevalence differs from that of
 \code{data} and the correction is biased, even though \eqn{\Pi} itself
 would transport under non-differential misclassification. An
 \emph{internal} subsample of \code{data} has no such issue.
+
+\strong{Bootstrap variance.} With \code{control_inference =
+control_inf(var_method = "bootstrap", num_boot = B)} the variance is
+estimated by resampling instead. Each of the \eqn{B} replicates draws
+the rows of \code{data} with replacement (a row with frequency weight
+\eqn{w} counts as \eqn{w} units) and the validation sample with them:
+the units of an internal sample travel with their rows, an external
+sample is resampled within its strata. Known misclassification
+probabilities stay fixed (row-wise \code{p01}, \code{p10} and
+\code{pi_z} travel with their rows), and \code{mcglm()} is refitted, so
+whatever it estimated is estimated again: the probabilities from the
+validation sample, the prevalence from the proxies (EM), the prevalence
+and misclassification models. \code{var_nonprob} is the variance of the
+\eqn{B} estimates with the probability sample's weights held fixed, and
+\code{var_prob} the replicate variance of the probability-sample mean
+of the predictions, from \code{survey::as.svrepdesign(svydesign, type =
+rep_type)} (zero with \code{pop_totals}); the two samples are
+independent, so the variance is their sum. With \code{rep_type =
+"subbootstrap"} (the default) the \eqn{b}-th replicate is also paired
+with the \eqn{b}-th design replicate, which gives \eqn{B} replicates of
+the whole estimator in \code{boot_sample} (\code{keep_boot = TRUE}), and
+\code{confint()} then reports percentile intervals. \code{cores > 1}
+refits the replicates in parallel (not on Windows); they are drawn
+before any fit, so the result does not depend on the number of cores.
+A replicate that cannot be fitted is dropped with a warning.
 }
 \examples{
 \donttest{

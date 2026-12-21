@@ -4,6 +4,13 @@
 
 # nonprobsvyMC
 
+<!-- badges: start -->
+
+[![test-coverage](https://github.com/OJALAB/nonprobsvyMC/actions/workflows/test-coverage.yaml/badge.svg)](https://github.com/OJALAB/nonprobsvyMC/actions/workflows/test-coverage.yaml)
+[![Codecov test
+coverage](https://codecov.io/gh/OJALAB/nonprobsvyMC/graph/badge.svg)](https://app.codecov.io/gh/OJALAB/nonprobsvyMC)
+<!-- badges: end -->
+
 Misclassification-corrected mass imputation for non-probability samples:
 bridges [nonprobsvy](https://github.com/ncn-foreigners/nonprobsvy) with
 [mismeasured](https://github.com/OJALAB/mismeasured).
@@ -22,9 +29,441 @@ regular `nonprob` object.
 ``` r
 # install.packages("pak")
 pak::pak("nonprobsvy")             # CRAN, >= 0.3.0
-pak::pak("OJALAB/mismeasured")     # >= 0.7.1
+pak::pak("OJALAB/mismeasured")     # >= 0.8.1
 pak::pak("OJALAB/nonprobsvyMC")
 ```
+
+## Usage at a glance
+
+The declarations below are not run. `df_np` (outcome `y`, proxy `z`,
+covariate `x1`), `design` (probability sample with the **true** `z`) and
+`Pi` are created in the [example](#example). The other objects are
+placeholders:
+
+- `idx`, `z_true`: row numbers of the validated rows of `df_np` and
+  their true categories;
+- `audit`: an external validation sample with columns `z`, `z_hat` and
+  `x1`;
+- `rho_x`, `p01_x`, `p10_x`: known probabilities, one value per row of
+  `df_np`;
+- `N`, `N_z1`, `T_x1`: the population size and the population totals of
+  the true `z` and of `x1`.
+
+### Known misclassification probabilities
+
+<table class="table">
+
+<tr>
+
+<th>
+
+Scenario
+</th>
+
+<th>
+
+Example code
+</th>
+
+</tr>
+
+<tr>
+
+<td>
+
+Known misclassification matrix (`Pi`) and prevalence (`pi_z`)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  pi_z = 0.4
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Known misclassification matrix (`Pi`); prevalence estimated from the
+proxies (no `pi_z`; its uncertainty enters the `"cs"` variance)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  svydesign = design,
+  family_outcome = "poisson"
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Binary `z`: known error rates (`p01`, `p10`) instead of a matrix, and
+prevalence (`pi_z`)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  p01 = 0.30, p10 = 0.05, pi_z = 0.4
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Binary `z`: known covariate-dependent probabilities, one value per row
+of `df_np` (`p01`, `p10`, `pi_z`)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  p01 = p01_x, p10 = p10_x, pi_z = rho_x
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Bias-corrected estimator (`mc_method = "bca"` or `"bcm"`) instead of the
+corrected score
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  pi_z = 0.4,
+  mc_method = "bcm"
+)
+```
+
+</td>
+
+</tr>
+
+</table>
+
+### Misclassification probabilities estimated from a validation sample
+
+<table class="table">
+
+<tr>
+
+<th>
+
+Scenario
+</th>
+
+<th>
+
+Example code
+</th>
+
+</tr>
+
+<tr>
+
+<td>
+
+Internal validation: a simple random subsample of `df_np`
+(`validation = list(z, index)`)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = z_true, index = idx)
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+External validation sample from the same population as `df_np`
+(`validation = list(z, z_hat)`)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = audit$z, z_hat = audit$z_hat)
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Prevalence that depends on covariates (`prevalence_formula`), internal
+validation
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = z_true, index = idx),
+  prevalence_formula = ~ x1
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Prevalence and misclassification that depend on covariates
+(`prevalence_formula`, `misclass_formula`), external validation with the
+covariates (`validation_sample(data = )`)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = mismeasured::validation_sample(
+    audit$z, audit$z_hat, data = audit
+  ),
+  prevalence_formula = ~ x1,
+  misclass_formula = ~ x1
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Internal audit stratified by the proxy
+(`validation_sample(strata = "z_hat")`, design-weighted estimates)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = mismeasured::validation_sample(
+    z_true, index = idx, strata = "z_hat"
+  )
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Estimated probabilities treated as known (`mc_control`: conditional
+variance, for comparison)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = z_true, index = idx),
+  mc_control = mismeasured::control_mc(variance = "conditional")
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Bootstrap variance (`control_inference`): each replicate resamples
+`df_np` with the validation sample and refits `mcglm()`; the probability
+sample enters through replicate weights. Also with known probabilities
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z) + x1,
+  svydesign = design,
+  family_outcome = "poisson",
+  validation = list(z = z_true, index = idx),
+  control_inference = nonprobsvy::control_inf(var_method = "bootstrap",
+                                              num_boot = 500, cores = 4)
+)
+```
+
+</td>
+
+</tr>
+
+</table>
+
+### Population totals or means instead of a probability sample
+
+<table class="table">
+
+<tr>
+
+<th>
+
+Scenario
+</th>
+
+<th>
+
+Example code
+</th>
+
+</tr>
+
+<tr>
+
+<td>
+
+Population totals of the regressors, including the true `z`
+(`pop_totals`)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  pop_totals = c("(Intercept)" = N, z = N_z1, x1 = T_x1),
+  family_outcome = "gaussian",
+  pi_z = 0.4
+)
+```
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+Population means and size (`pop_means`, `pop_size`)
+</td>
+
+<td>
+
+``` r
+nonprob_mc(
+  data = df_np,
+  outcome = y ~ mc(z, Pi) + x1,
+  pop_means = c(z = N_z1 / N, x1 = T_x1 / N),
+  pop_size = N,
+  family_outcome = "gaussian",
+  pi_z = 0.4
+)
+```
+
+</td>
+
+</tr>
+
+</table>
+
+With totals or means, the estimate is the inverse link at the population
+means of the regressors, `linkinv(psi' * pop_totals / N)`, as in
+`nonprobsvy::nonprob()`, and `var_prob = 0`. This is the population mean
+of the predictions only for `family_outcome = "gaussian"`. For
+`"poisson"` and `"binomial"` it is a plug-in approximation whose bias
+does not shrink with the sample sizes and is not in the standard error
+(`nonprob_mc()` warns); prefer a probability sample (`svydesign`) for
+these families. The totals of `z` are those of the **true** category.
 
 ## Example
 
@@ -85,7 +524,7 @@ fit
 #>  - variance estimator: analytic
 #>  - population size fixed: false
 #>  - naive (uncorrected) estimator: 1.7309
-#>  - selected estimator: 1.2764 (se=0.0453, ci=(1.1877, 1.3651))
+#>  - selected estimator: 1.2764 (se=0.0464, ci=(1.1855, 1.3673))
 ```
 
 The result is a regular `nonprob` object, so the usual methods work:
@@ -93,7 +532,7 @@ The result is a regular `nonprob` object, so the usual methods work:
 ``` r
 confint(fit)
 #>   target lower_bound upper_bound
-#> 1      y    1.187687     1.36508
+#> 1      y    1.185497     1.36727
 fit$outcome[[1]]$model_fitted   # the underlying mcglm fit
 #>
 #> Call:
@@ -134,7 +573,7 @@ data.frame(
 )
 #>            estimator estimate         SE true_mean
 #> 1 naive MI (proxy z) 1.140502 0.03727161    1.3096
-#> 2    nonprob_mc (cs) 1.276383 0.04525417    1.3096
+#> 2    nonprob_mc (cs) 1.276383 0.04637160    1.3096
 #> 3 oracle MI (true z) 1.292406 0.10019637    1.3096
 ```
 
@@ -186,7 +625,7 @@ fit_v$outcome[[1]]$validation$Pi                        # estimated Pi
 #> [2,] 0.281768 0.94117647
 rbind(known_Pi = unlist(fit$SE), estimated_Pi = unlist(fit_v$SE))
 #>                    prob    nonprob
-#> known_Pi     0.03926187 0.02250434
+#> known_Pi     0.03926187 0.02467450
 #> estimated_Pi 0.03870114 0.03495275
 ```
 
@@ -198,14 +637,28 @@ prevalence of the true category, which is estimated from the validation
 sample, and the prevalence in the probability sample or the general
 population differs from that of `df_np` whenever selection into the
 non-probability source is related to `z`. Both forms require
-`mc_method = "cs"`, no `case_weights`, and **mismeasured** \>= 0.7.1.
+`mc_method = "cs"`, no `case_weights`, and **mismeasured** \>= 0.8.1.
+
+The corrected score uses the prevalence of the true category given the
+covariates. A single `pi_z`, or one estimated from the validation
+sample, assumes that it does not depend on them; when it does (e.g. an
+occupation whose share differs by region), the correction is biased.
+Known covariate-dependent probabilities can be given per row of `data`
+(`pi_z`, and `p01`/`p10` for a binary `z`). With a validation sample,
+`prevalence_formula = ~ x1` (and `misclass_formula`) estimates them, and
+their uncertainty enters `var_nonprob`. An external validation sample
+then needs the covariates of the audited units:
+`validation = mismeasured::validation_sample(z, z_hat, data = )`, which
+also describes weighted or stratified audits.
 
 ## Details
 
 The probability sample (`svydesign`) must carry the **true** category of
-the `mc()` variable; the non-probability sample carries the proxy.
-Misclassification parameters are passed as in `mcglm()`: `Pi` (inside
-`mc()` or as an argument), or `p01`/`p10`/`pi_z` for a binary `z`.
+the `mc()` variable; the non-probability sample carries the proxy. The
+misclassification matrix is given in the formula, `mc(z, Pi)`; for a
+binary `z`, `p01`/`p10` can be given instead. The prevalence is given by
+`pi_z`; without it, a single prevalence is estimated from the proxies
+and its uncertainty enters the `"cs"` variance.
 
 The variance is `var_prob` (design-based, from **survey**) plus
 `var_nonprob` (the probability-sample prediction gradient propagated
@@ -221,6 +674,32 @@ the estimated misclassification probabilities.
 Mass imputation only (no IPW/DR), canonical links
 (gaussian/binomial/poisson), K \>= 2 categories, misclassification
 parameters known or estimated from a validation sample (corrected score
-only). Planned: proxy-only probability samples, bootstrap variance. See
-`PLAN.md` in the parent folder of the development repo for the design
-rationale and theory references.
+only), analytic or bootstrap variance. Planned: proxy-only probability
+samples. See `PLAN.md` in the parent folder of the development repo for
+the design rationale and theory references.
+
+## References
+
+- Akazawa, K., Kinukawa, N. and Nakamura, T. (1998). A note on the
+  corrected score function adjusting for misclassification. *Journal of
+  the Japan Statistical Society*, 28(1), 115–123.
+  <https://doi.org/10.14490/jjss1995.28.115>.
+- Battaglia, L., Christensen, T., Hansen, S. and Sacher, S. (2025).
+  Inference for regression with variables generated by AI or machine
+  learning. *arXiv preprint arXiv:2402.15585*.
+  <https://doi.org/10.48550/arXiv.2402.15585>.
+- Chrostowski, Ł., Chlebicki, P. and Beręsewicz, M. (2026). nonprobsvy:
+  An R package for modern methods for non-probability surveys. *Journal
+  of Statistical Software*, 117(2), 1–37.
+  <https://doi.org/10.18637/jss.v117.i02>.
+- Kim, J. K., Park, S., Chen, Y. and Wu, C. (2021). Combining
+  non-probability and probability survey samples through mass
+  imputation. *Journal of the Royal Statistical Society Series A:
+  Statistics in Society*, 184(3), 941–963.
+  <https://doi.org/10.1111/rssa.12696>.
+
+## Funding
+
+The package is developed by [OJALAB](https://github.com/OJALAB) within
+the National Science Centre, Poland (NCN), OPUS 27 grant
+2024/53/B/HS4/01580.
