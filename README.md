@@ -64,7 +64,7 @@ Example code
 
 <td>
 
-Known misclassification matrix and prevalence
+Known misclassification matrix (`Pi`) and prevalence (`pi_z`)
 </td>
 
 <td>
@@ -87,8 +87,8 @@ nonprob_mc(
 
 <td>
 
-Known misclassification matrix; prevalence estimated from the proxies
-(its uncertainty enters the `"cs"` variance)
+Known misclassification matrix (`Pi`); prevalence estimated from the
+proxies (no `pi_z`; its uncertainty enters the `"cs"` variance)
 </td>
 
 <td>
@@ -110,7 +110,8 @@ nonprob_mc(
 
 <td>
 
-Binary `z` with known error rates instead of a matrix
+Binary `z`: known error rates (`p01`, `p10`) instead of a matrix, and
+prevalence (`pi_z`)
 </td>
 
 <td>
@@ -133,7 +134,8 @@ nonprob_mc(
 
 <td>
 
-Known covariate-dependent probabilities (binary `z`)
+Binary `z`: known covariate-dependent probabilities, one value per row
+of `df_np` (`p01`, `p10`, `pi_z`)
 </td>
 
 <td>
@@ -156,7 +158,8 @@ nonprob_mc(
 
 <td>
 
-Bias-corrected estimator (BCA or BCM) instead of the corrected score
+Bias-corrected estimator (`mc_method = "bca"` or `"bcm"`) instead of the
+corrected score
 </td>
 
 <td>
@@ -201,6 +204,7 @@ Example code
 <td>
 
 Internal validation: a simple random subsample of `df_np`
+(`validation = list(z, index)`)
 </td>
 
 <td>
@@ -224,6 +228,7 @@ nonprob_mc(
 <td>
 
 External validation sample from the same population as `df_np`
+(`validation = list(z, z_hat)`)
 </td>
 
 <td>
@@ -246,7 +251,8 @@ nonprob_mc(
 
 <td>
 
-Prevalence that depends on covariates (internal validation)
+Prevalence that depends on covariates (`prevalence_formula`), internal
+validation
 </td>
 
 <td>
@@ -270,8 +276,9 @@ nonprob_mc(
 
 <td>
 
-Prevalence and misclassification that depend on covariates (external
-validation with the covariates)
+Prevalence and misclassification that depend on covariates
+(`prevalence_formula`, `misclass_formula`), external validation with the
+covariates (`validation_sample(data = )`)
 </td>
 
 <td>
@@ -298,7 +305,8 @@ nonprob_mc(
 
 <td>
 
-Internal audit stratified by the proxy (design-weighted estimates)
+Internal audit stratified by the proxy
+(`validation_sample(strata = "z_hat")`, design-weighted estimates)
 </td>
 
 <td>
@@ -323,8 +331,8 @@ nonprob_mc(
 
 <td>
 
-Estimated probabilities treated as known (conditional variance, for
-comparison)
+Estimated probabilities treated as known (`mc_control`: conditional
+variance, for comparison)
 </td>
 
 <td>
@@ -368,7 +376,8 @@ Example code
 
 <td>
 
-Population totals of the regressors (the true `z`)
+Population totals of the regressors, including the true `z`
+(`pop_totals`)
 </td>
 
 <td>
@@ -391,7 +400,7 @@ nonprob_mc(
 
 <td>
 
-Population means and size
+Population means and size (`pop_means`, `pop_size`)
 </td>
 
 <td>
