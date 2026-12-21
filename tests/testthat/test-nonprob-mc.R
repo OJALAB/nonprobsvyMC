@@ -154,6 +154,19 @@ test_that("informative errors on bad input", {
                           svydesign = s$des, family_outcome = "poisson",
                           p01 = 0.2),
                "not both")
+  expect_error(nonprob_mc(data = s$df_np, outcome = "y ~ mc(z, Pi) + x1",
+                          svydesign = s$des, family_outcome = "poisson"),
+               "must be a formula")
+  expect_error(nonprob_mc(data = as.list(s$df_np),
+                          outcome = y ~ mc(z, Pi) + x1,
+                          svydesign = s$des, family_outcome = "poisson"),
+               "must be a data.frame")
+  # the probability sample's categories must be those of the proxy
+  des_k <- s$des
+  des_k$variables$z[1] <- 2L
+  expect_error(nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
+                          svydesign = des_k, family_outcome = "poisson"),
+               "categories outside 0, ..., K-1")
 })
 
 test_that("factor mc() variable: consistent coding enforced, levels aligned", {
@@ -187,5 +200,9 @@ test_that("factor mc() variable: consistent coding enforced, levels aligned", {
   expect_error(
     nonprob_mc(data = df_f, outcome = y ~ mc(z, Pi) + x1,
                svydesign = s$des, family_outcome = "poisson"),
-    "code it identically")
+    "a factor/character in 'data' but integer-coded")
+  expect_error(
+    nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi) + x1,
+               svydesign = des_f, family_outcome = "poisson"),
+    "integer-coded in 'data' but a factor/character")
 })
