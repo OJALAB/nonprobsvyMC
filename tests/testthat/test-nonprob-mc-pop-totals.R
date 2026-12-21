@@ -27,7 +27,7 @@ test_that("gaussian with pop_totals matches the manual plug-in estimator", {
   Pi <- s$Pi
   fit <- nonprob_mc(data = s$df_g, outcome = y ~ mc(z, Pi) + x1,
                     pop_totals = s$pop_totals,
-                    family_outcome = "gaussian", mc_method = "cs", Pi = Pi)
+                    family_outcome = "gaussian", mc_method = "cs")
 
   m <- mismeasured::mcglm(y ~ mc(z, Pi) + x1, data = s$df_g,
                           family = "gaussian", method = c("naive", "cs"),
@@ -43,8 +43,7 @@ test_that("gaussian with pop_totals matches the manual plug-in estimator", {
   des_pop <- svydesign(ids = ~1, weights = rep(1, s$N), data = s$pop)
   fit_des <- nonprob_mc(data = s$df_g, outcome = y ~ mc(z, Pi) + x1,
                         svydesign = des_pop,
-                        family_outcome = "gaussian", mc_method = "cs",
-                        Pi = Pi)
+                        family_outcome = "gaussian", mc_method = "cs")
   expect_equal(fit$output$mean, fit_des$output$mean, tolerance = 1e-10)
   expect_lt(abs(fit$output$mean - s$ybar_g), 4 * fit$output$SE)
 
@@ -61,10 +60,10 @@ test_that("pop_means + pop_size is equivalent to pop_totals", {
   Pi <- s$Pi
   fit_t <- nonprob_mc(data = s$df_g, outcome = y ~ mc(z, Pi) + x1,
                       pop_totals = s$pop_totals,
-                      family_outcome = "gaussian", Pi = Pi)
+                      family_outcome = "gaussian")
   fit_m <- nonprob_mc(data = s$df_g, outcome = y ~ mc(z, Pi) + x1,
                       pop_means = s$pop_means, pop_size = s$N,
-                      family_outcome = "gaussian", Pi = Pi)
+                      family_outcome = "gaussian")
   expect_equal(fit_t$output$mean, fit_m$output$mean, tolerance = 1e-10)
   expect_equal(fit_t$output$SE, fit_m$output$SE, tolerance = 1e-10)
   expect_equal(fit_m$pop_size, s$N)
@@ -74,7 +73,7 @@ test_that("pop_means + pop_size is equivalent to pop_totals", {
                     s$pop_totals[c("x1", "z")])
   fit_s <- nonprob_mc(data = s$df_g, outcome = y ~ mc(z, Pi) + x1,
                       pop_totals = tot_shuffled,
-                      family_outcome = "gaussian", Pi = Pi)
+                      family_outcome = "gaussian")
   expect_equal(fit_s$output$mean, fit_t$output$mean, tolerance = 1e-10)
 })
 
@@ -84,8 +83,7 @@ test_that("nonlinear families work but warn about plug-in bias", {
   expect_warning(
     fit <- nonprob_mc(data = s$df_p, outcome = y ~ mc(z, Pi) + x1,
                       pop_totals = s$pop_totals,
-                      family_outcome = "poisson", mc_method = "cs",
-                      Pi = Pi),
+                      family_outcome = "poisson", mc_method = "cs"),
     "bias")
   m <- mismeasured::mcglm(y ~ mc(z, Pi) + x1, data = s$df_p,
                           family = "poisson", method = c("naive", "cs"),
@@ -105,7 +103,7 @@ test_that("nonlinear families work but warn about plug-in bias", {
   expect_warning(
     fit_b <- nonprob_mc(data = df_b, outcome = y ~ mc(z, Pi) + x1,
                         pop_totals = s$pop_totals,
-                        family_outcome = "binomial", Pi = Pi),
+                        family_outcome = "binomial"),
     "bias")
   expect_true(fit_b$output$mean > 0 && fit_b$output$mean < 1)
   expect_true(is.finite(fit_b$output$SE))
@@ -116,7 +114,7 @@ test_that("returned object is nonprob-compatible in totals mode", {
   Pi <- s$Pi
   fit <- nonprob_mc(data = s$df_g, outcome = y ~ mc(z, Pi) + x1,
                     pop_totals = s$pop_totals,
-                    family_outcome = "gaussian", Pi = Pi)
+                    family_outcome = "gaussian")
   expect_s3_class(fit, "nonprob")
   expect_null(fit$svydesign)
   expect_equal(fit$prob_size, 0L)
@@ -138,40 +136,40 @@ test_that("population-quantity arguments are validated as in nonprobsvy", {
 
   expect_error(nonprob_mc(data = d, outcome = f, pop_totals = s$pop_totals,
                           pop_means = s$pop_means, pop_size = s$N,
-                          family_outcome = "gaussian", Pi = Pi),
+                          family_outcome = "gaussian"),
                "not both")
   expect_error(nonprob_mc(data = d, outcome = f, pop_means = s$pop_means,
-                          family_outcome = "gaussian", Pi = Pi),
+                          family_outcome = "gaussian"),
                "`pop_size` argument must be supplied")
   expect_error(nonprob_mc(data = d, outcome = f, pop_means = s$pop_means,
                           pop_size = -1,
-                          family_outcome = "gaussian", Pi = Pi),
+                          family_outcome = "gaussian"),
                "positive numeric scalar")
   expect_error(nonprob_mc(data = d, outcome = f, pop_means = s$pop_means,
                           pop_size = nrow(d) - 1,
-                          family_outcome = "gaussian", Pi = Pi),
+                          family_outcome = "gaussian"),
                "smaller than sample size")
   expect_error(nonprob_mc(data = d, outcome = f,
                           pop_totals = unname(s$pop_totals),
-                          family_outcome = "gaussian", Pi = Pi),
+                          family_outcome = "gaussian"),
                "\\(Intercept\\)")
   expect_error(nonprob_mc(data = d, outcome = f,
                           pop_totals = s$pop_totals[c("z", "(Intercept)",
                                                       "x1")],
-                          family_outcome = "gaussian", Pi = Pi),
+                          family_outcome = "gaussian"),
                "first element")
   expect_error(nonprob_mc(data = d, outcome = f,
                           pop_totals = s$pop_totals[c("(Intercept)", "z")],
-                          family_outcome = "gaussian", Pi = Pi),
+                          family_outcome = "gaussian"),
                "different names")
   expect_error(nonprob_mc(data = d, outcome = f,
-                          family_outcome = "gaussian", Pi = Pi),
+                          family_outcome = "gaussian"),
                "must be provided")
   des <- svydesign(ids = ~1, weights = rep(1, 50),
                    data = s$pop[1:50, ])
   expect_error(nonprob_mc(data = d, outcome = f, svydesign = des,
                           pop_totals = s$pop_totals,
-                          family_outcome = "gaussian", Pi = Pi),
+                          family_outcome = "gaussian"),
                "not both")
 })
 
@@ -192,7 +190,7 @@ test_that("multicategory (K = 3) totals use z1, ..., z(K-1) names", {
 
   fit <- nonprob_mc(data = d, outcome = y ~ mc(z, Pi) + x1,
                     pop_totals = tot, family_outcome = "gaussian",
-                    mc_method = "cs", Pi = Pi,
+                    mc_method = "cs",
                     pi_z = c(0.3, 0.4, 0.3))
   expect_true(is.finite(fit$output$mean) && is.finite(fit$output$SE))
   expect_lt(abs(fit$output$mean - mean(y)), 4 * fit$output$SE)
@@ -200,7 +198,7 @@ test_that("multicategory (K = 3) totals use z1, ..., z(K-1) names", {
   expect_error(nonprob_mc(data = d, outcome = y ~ mc(z, Pi) + x1,
                           pop_totals = c("(Intercept)" = N, z = sum(z),
                                          x1 = sum(x1)),
-                          family_outcome = "gaussian", Pi = Pi,
+                          family_outcome = "gaussian",
                           pi_z = c(0.3, 0.4, 0.3)),
                "z1")
 })

@@ -62,9 +62,10 @@ test_that("internal and external validation propagate the validation-aware CS co
 
     # same plug-in probabilities, no validation: same point estimate,
     # smaller (conditional) variance
-    fit0 <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
+    Pi_hat <- pr$Pi
+    fit0 <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi_hat) + x1,
                        svydesign = s$des, family_outcome = "poisson",
-                       mc_method = "cs", Pi = pr$Pi, pi_z = pr$pi_z)
+                       mc_method = "cs", pi_z = pr$pi_z)
     expect_equal(fit$output$mean, fit0$output$mean, tolerance = 1e-10)
     expect_equal(fit$SE$prob, fit0$SE$prob, tolerance = 1e-10)
     expect_gt(fit$SE$nonprob, fit0$SE$nonprob)
@@ -101,12 +102,12 @@ test_that("supplied probabilities must equal the validation estimates", {
   fit <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
                     svydesign = s$des, family_outcome = "poisson",
                     validation = v)
-  # matching values are accepted (as argument and inside mc())
+  # matching values are accepted (inside mc() and as p01/p10)
   Pi_hat <- pr$Pi
-  fit_a <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
+  fit_a <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi_hat) + x1,
                       svydesign = s$des, family_outcome = "poisson",
-                      Pi = Pi_hat, pi_z = pr$pi_z, validation = v)
-  fit_f <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z, Pi_hat) + x1,
+                      pi_z = pr$pi_z, validation = v)
+  fit_f <- nonprob_mc(data = s$df_np, outcome = y ~ mc(z) + x1,
                       svydesign = s$des, family_outcome = "poisson",
                       p01 = Pi_hat[2, 1], p10 = Pi_hat[1, 2],
                       validation = v)

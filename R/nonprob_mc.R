@@ -63,12 +63,14 @@
 #' probability sample also only has a proxy, the returned estimator does
 #' not correct for that (a marginalization extension is planned).
 #'
-#' \strong{Misclassification parameters.} Supplied exactly as in
-#' \code{\link[mismeasured]{mcglm}}: a \eqn{K \times K} column-stochastic
-#' matrix \code{Pi} (inside \code{mc()} or as an argument), or
-#' \code{p01}/\code{p10}/\code{pi_z} in the binary case. Without a
-#' \code{validation} sample the supplied values are treated as known and
-#' the reported variance conditions on them.
+#' \strong{Misclassification parameters.} The \eqn{K \times K}
+#' column-stochastic misclassification matrix, with \code{Pi[j, l]} the
+#' probability that the proxy is category \eqn{j - 1} when the true
+#' category is \eqn{l - 1}, is given in the formula, \code{mc(z, Pi)}. For
+#' a binary \code{z}, \code{p01} and \code{p10} may be given instead (not
+#' together with a matrix). The prevalence of the true category is given
+#' by \code{pi_z}. Without a \code{validation} sample the supplied values
+#' are treated as known and the reported variance conditions on them.
 #'
 #' The corrected score uses the prevalence \eqn{\rho(x) = P(z = 1 \mid x)}
 #' of the true category in the non-probability sample, not only the
@@ -79,17 +81,18 @@
 #' probabilities do not depend on the covariates; when the true category
 #' depends on them, the estimator is biased. For known
 #' covariate-dependent probabilities in the binary case give \code{pi_z},
-#' and if needed \code{p01} and \code{p10} (then without \code{Pi}), as
-#' one value per row of \code{data}; to estimate them from a validation
-#' sample use \code{prevalence_formula} and \code{misclass_formula} (see
-#' below).
+#' and if needed \code{p01} and \code{p10} (then without a matrix in
+#' \code{mc()}), as one value per row of \code{data}; to estimate them
+#' from a validation sample use \code{prevalence_formula} and
+#' \code{misclass_formula} (see below).
 #'
-#' When \code{Pi} is supplied without \code{pi_z}, \code{mcglm()}
+#' When the matrix is supplied without \code{pi_z}, \code{mcglm()}
 #' estimates a single prevalence from the proxies of \code{data}
 #' (\eqn{\Pi^{-1}} times the proxy shares, by EM). For
-#' \code{mc_method = "cs"} its sampling variance is included in
-#' \eqn{V_\psi} and so in \code{var_nonprob}; \code{"bca"} and
-#' \code{"bcm"} keep their drifting-regime variance.
+#' \code{mc_method = "cs"} the sampling variance of this estimate is
+#' included in \eqn{V_\psi} and so in \code{var_nonprob}; \code{"bca"}
+#' and \code{"bcm"} keep their drifting-regime variance. With \code{p01}
+#' and \code{p10} instead of a matrix, \code{pi_z} is required.
 #'
 #' \strong{Misclassification probabilities estimated from a validation
 #' sample.} When \code{validation} is supplied, the misclassification
@@ -121,8 +124,8 @@
 #' covariance between \eqn{\phi_i} and those influence functions over
 #' the validated rows (the overlap term). \eqn{V_\psi = n^{-1}
 #' \hat\Sigma} enters \code{var_nonprob} through the same prediction
-#' gradient as above. \code{Pi}, \code{p01}, \code{p10} and \code{pi_z}
-#' may be omitted (they are estimated from the validation sample); if
+#' gradient as above. The matrix in \code{mc()} and \code{p01},
+#' \code{p10} and \code{pi_z} may be omitted (they are estimated from the validation sample); if
 #' supplied, they must equal the empirical estimates. Not available with
 #' non-unit \code{case_weights}.
 #'
@@ -137,8 +140,8 @@
 #' \eqn{w \equiv 1}. Their coefficients \eqn{\eta} enter the stacked
 #' sandwich, so \eqn{V_\psi} (and \code{var_nonprob}) accounts for their
 #' estimation.
-#' \code{Pi}, \code{p01}, \code{p10} and \code{pi_z} must then be
-#' omitted. The model variables are taken from \code{data}; for an
+#' The matrix in \code{mc()} and \code{p01}, \code{p10} and \code{pi_z}
+#' must then be omitted. The model variables are taken from \code{data}; for an
 #' external sample they are needed for the audited units too, so pass
 #' \code{validation = mismeasured::validation_sample(z, z_hat, data = )}.
 #' The validation sample must share the conditional prevalence and
@@ -155,8 +158,8 @@
 #' internal subsample drawn with covariate-dependent probabilities) and
 #' the covariates of an external sample. It is passed to \code{mcglm()}
 #' unchanged, which estimates the misclassification probabilities from it
-#' (design-weighted); \code{Pi}, \code{p01}, \code{p10} and \code{pi_z}
-#' must be omitted. For a simple random validation sample it gives the
+#' (design-weighted); the matrix in \code{mc()} and \code{p01},
+#' \code{p10} and \code{pi_z} must be omitted. For a simple random validation sample it gives the
 #' same result as the list form.
 #'
 #' The corrected score uses the \emph{prevalence} \eqn{\pi} of the true
@@ -175,7 +178,10 @@
 #' @param data A \code{data.frame} with the non-probability sample
 #'   (outcome, proxy covariate, auxiliary variables).
 #' @param outcome Formula for the outcome model with exactly one
-#'   \code{\link[mismeasured]{mc}} term, e.g. \code{y ~ mc(z, Pi) + x1}.
+#'   \code{\link[mismeasured]{mc}} term, e.g. \code{y ~ mc(z, Pi) + x1},
+#'   which carries the known misclassification matrix \code{Pi}. Write
+#'   \code{mc(z)} when \code{p01}/\code{p10} or \code{validation} supply
+#'   the misclassification probabilities instead.
 #' @param svydesign A \code{\link[survey]{svydesign}} object describing the
 #'   probability sample; its variables must include the covariates of
 #'   \code{outcome} with the \code{mc()} variable holding the \emph{true}
@@ -207,11 +213,17 @@
 #'   \code{"cs"} (corrected score, default), \code{"bca"}, \code{"bcm"}
 #'   or \code{"naive"}. All requested corrections are kept in the fitted
 #'   outcome model for diagnostics.
-#' @param p01,p10,pi_z,Pi Misclassification parameters, passed to
-#'   \code{\link[mismeasured]{mcglm}}. In the binary case \code{p01},
-#'   \code{p10} and \code{pi_z} may also be one value per row of
-#'   \code{data} (known covariate-dependent probabilities). See
-#'   \sQuote{Details}.
+#' @param p01,p10 For a binary \code{z}, the known false-positive and
+#'   false-negative probabilities \eqn{P(\hat z = 1 \mid z = 0)} and
+#'   \eqn{P(\hat z = 0 \mid z = 1)}, instead of a matrix in \code{mc()};
+#'   one value, or one per row of \code{data} (covariate-dependent). They
+#'   require \code{pi_z}. Passed to \code{\link[mismeasured]{mcglm}}.
+#' @param pi_z Known prevalence of the true category in the
+#'   non-probability sample: \eqn{P(z = 1)} for a binary \code{z}, one
+#'   value or one per row of \code{data} (covariate-dependent), or a
+#'   vector of the \eqn{K} class probabilities. Omitted with a matrix in
+#'   \code{mc()}, it is estimated from the proxies (see
+#'   \sQuote{Details}). Passed to \code{\link[mismeasured]{mcglm}}.
 #' @param case_weights Optional frequency weights for the non-probability
 #'   sample. They are passed to \code{mcglm()}, including its method-specific
 #'   coefficient covariance calculation.
@@ -318,7 +330,6 @@ nonprob_mc <- function(data,
                        p01 = NULL,
                        p10 = NULL,
                        pi_z = NULL,
-                       Pi = NULL,
                        case_weights = NULL,
                        validation = NULL,
                        prevalence_formula = NULL,
@@ -390,12 +401,20 @@ nonprob_mc <- function(data,
     stop("The `pop_size` argument cannot be smaller than sample size.")
 
   # parse the mc() outcome formula on both samples; the probability
-  # sample carries no outcome, mc_parse_formula() allows that. Evaluate
-  # the mc() matrix in the formula's own environment -- this function's
-  # frame holds a (possibly NULL) 'Pi' argument that would shadow it.
+  # sample carries no outcome, mc_parse_formula() allows that. The mc()
+  # matrix is evaluated in the formula's own environment.
   parts_nons <- mc_parse_formula(outcome, data, env = environment(outcome))
-  if (is.null(Pi)) Pi <- parts_nons$Pi
   mc_var     <- .mc_variable_name(outcome)
+  # the misclassification matrix comes from mc(z, Pi) only; an mc() matrix
+  # that cannot be found is returned as NULL by mc_parse_formula()
+  Pi <- parts_nons$Pi
+  mc_term <- .mc_call(outcome)
+  if (length(mc_term) > 2L && is.null(Pi))
+    stop("The misclassification matrix `", deparse1(mc_term[[3]]),
+         "` in mc() was not found in the environment of `outcome`.")
+  if (!is.null(Pi) && (!is.null(p01) || !is.null(p10)))
+    stop("Give the misclassification probabilities either as the matrix ",
+         "in mc(z, Pi) or as `p01`/`p10` (binary z), not both.")
 
   # ---- validation sample: estimated misclassification probabilities ---
   # With a validation list and no covariate models, the probabilities used
@@ -432,8 +451,8 @@ nonprob_mc <- function(data,
       if (!is.null(Pi) || !is.null(pi_z) || !is.null(p01) || !is.null(p10))
         stop("With a validation_sample() object or `prevalence_formula`/",
              "`misclass_formula`, mcglm() estimates the misclassification ",
-             "probabilities from `validation`; omit Pi, p01, p10 and pi_z ",
-             "(also the matrix inside mc()).")
+             "probabilities from `validation`; omit the matrix in mc() and ",
+             "p01, p10 and pi_z.")
       val <- if (inherits(validation, "mc_validation"))
         list(mcglm = validation, n = validation$n,
              type  = if (is.null(validation$index)) "external" else "internal")
@@ -451,9 +470,9 @@ nonprob_mc <- function(data,
           (parts_nons$K == 2L &&
            (mismatch(p01, val$Pi[2, 1]) || mismatch(p10, val$Pi[1, 2]))))
         stop("With `validation`, the misclassification probabilities are ",
-             "estimated from the validation sample; the supplied Pi/p01/",
-             "p10/pi_z differ from these empirical estimates. Omit them ",
-             "(also inside mc()) or pass the validation-sample estimates.")
+             "estimated from the validation sample; the matrix in mc() or ",
+             "the supplied p01/p10/pi_z differ from these empirical ",
+             "estimates. Omit them or pass the validation-sample estimates.")
       Pi   <- unname(val$Pi)
       pi_z <- unname(val$pi_z)
       p01  <- p10 <- NULL

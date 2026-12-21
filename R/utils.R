@@ -2,15 +2,18 @@
 # Internal helpers for nonprob_mc()
 # ---------------------------------------------------------------------------
 
-#' Name of the variable inside the mc() term of a formula
+#' The mc() term of a formula
+#'
+#' @return The \code{mc(variable, matrix)} call; its second element is the
+#'   variable and its third, when present, the misclassification matrix.
 #' @keywords internal
-.mc_variable_name <- function(formula) {
+.mc_call <- function(formula) {
   found <- NULL
   walk <- function(node) {
     if (is.call(node)) {
       op <- deparse(node[[1]])
       if (op == "mc") {
-        found <<- deparse(node[[2]])
+        found <<- node
         return(invisible(NULL))
       }
       for (i in seq_along(node)[-1]) walk(node[[i]])
@@ -23,6 +26,10 @@
          "e.g. y ~ mc(z, Pi) + x1.")
   found
 }
+
+#' Name of the variable inside the mc() term of a formula
+#' @keywords internal
+.mc_variable_name <- function(formula) deparse(.mc_call(formula)[[2]])
 
 #' Design matrix in mcglm coefficient order: (z dummies, x)
 #'

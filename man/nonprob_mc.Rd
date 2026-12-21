@@ -17,7 +17,6 @@ nonprob_mc(
   p01 = NULL,
   p10 = NULL,
   pi_z = NULL,
-  Pi = NULL,
   case_weights = NULL,
   validation = NULL,
   prevalence_formula = NULL,
@@ -34,7 +33,10 @@ nonprob_mc(
 (outcome, proxy covariate, auxiliary variables).}
 
 \item{outcome}{Formula for the outcome model with exactly one
-\code{\link[mismeasured]{mc}} term, e.g. \code{y ~ mc(z, Pi) + x1}.}
+\code{\link[mismeasured]{mc}} term, e.g. \code{y ~ mc(z, Pi) + x1},
+which carries the known misclassification matrix \code{Pi}. Write
+\code{mc(z)} when \code{p01}/\code{p10} or \code{validation} supply
+the misclassification probabilities instead.}
 
 \item{svydesign}{A \code{\link[survey]{svydesign}} object describing the
 probability sample; its variables must include the covariates of
@@ -74,11 +76,18 @@ by the correction theory).}
 or \code{"naive"}. All requested corrections are kept in the fitted
 outcome model for diagnostics.}
 
-\item{p01, p10, pi_z, Pi}{Misclassification parameters, passed to
-\code{\link[mismeasured]{mcglm}}. In the binary case \code{p01},
-\code{p10} and \code{pi_z} may also be one value per row of
-\code{data} (known covariate-dependent probabilities). See
-\sQuote{Details}.}
+\item{p01, p10}{For a binary \code{z}, the known false-positive and
+false-negative probabilities \eqn{P(\hat z = 1 \mid z = 0)} and
+\eqn{P(\hat z = 0 \mid z = 1)}, instead of a matrix in \code{mc()};
+one value, or one per row of \code{data} (covariate-dependent). They
+require \code{pi_z}. Passed to \code{\link[mismeasured]{mcglm}}.}
+
+\item{pi_z}{Known prevalence of the true category in the
+non-probability sample: \eqn{P(z = 1)} for a binary \code{z}, one
+value or one per row of \code{data} (covariate-dependent), or a
+vector of the \eqn{K} class probabilities. Omitted with a matrix in
+\code{mc()}, it is estimated from the proxies (see
+\sQuote{Details}). Passed to \code{\link[mismeasured]{mcglm}}.}
 
 \item{case_weights}{Optional frequency weights for the non-probability
 sample. They are passed to \code{mcglm()}, including its method-specific
@@ -196,12 +205,14 @@ column named inside \code{mc()} is taken at face value in
 probability sample also only has a proxy, the returned estimator does
 not correct for that (a marginalization extension is planned).
 
-\strong{Misclassification parameters.} Supplied exactly as in
-\code{\link[mismeasured]{mcglm}}: a \eqn{K \times K} column-stochastic
-matrix \code{Pi} (inside \code{mc()} or as an argument), or
-\code{p01}/\code{p10}/\code{pi_z} in the binary case. Without a
-\code{validation} sample the supplied values are treated as known and
-the reported variance conditions on them.
+\strong{Misclassification parameters.} The \eqn{K \times K}
+column-stochastic misclassification matrix, with \code{Pi[j, l]} the
+probability that the proxy is category \eqn{j - 1} when the true
+category is \eqn{l - 1}, is given in the formula, \code{mc(z, Pi)}. For
+a binary \code{z}, \code{p01} and \code{p10} may be given instead (not
+together with a matrix). The prevalence of the true category is given
+by \code{pi_z}. Without a \code{validation} sample the supplied values
+are treated as known and the reported variance conditions on them.
 
 The corrected score uses the prevalence \eqn{\rho(x) = P(z = 1 \mid x)}
 of the true category in the non-probability sample, not only the
@@ -212,17 +223,18 @@ single \code{p01}, \code{p10}) therefore assumes that these
 probabilities do not depend on the covariates; when the true category
 depends on them, the estimator is biased. For known
 covariate-dependent probabilities in the binary case give \code{pi_z},
-and if needed \code{p01} and \code{p10} (then without \code{Pi}), as
-one value per row of \code{data}; to estimate them from a validation
-sample use \code{prevalence_formula} and \code{misclass_formula} (see
-below).
+and if needed \code{p01} and \code{p10} (then without a matrix in
+\code{mc()}), as one value per row of \code{data}; to estimate them
+from a validation sample use \code{prevalence_formula} and
+\code{misclass_formula} (see below).
 
-When \code{Pi} is supplied without \code{pi_z}, \code{mcglm()}
+When the matrix is supplied without \code{pi_z}, \code{mcglm()}
 estimates a single prevalence from the proxies of \code{data}
 (\eqn{\Pi^{-1}} times the proxy shares, by EM). For
-\code{mc_method = "cs"} its sampling variance is included in
-\eqn{V_\psi} and so in \code{var_nonprob}; \code{"bca"} and
-\code{"bcm"} keep their drifting-regime variance.
+\code{mc_method = "cs"} the sampling variance of this estimate is
+included in \eqn{V_\psi} and so in \code{var_nonprob}; \code{"bca"}
+and \code{"bcm"} keep their drifting-regime variance. With \code{p01}
+and \code{p10} instead of a matrix, \code{pi_z} is required.
 
 \strong{Misclassification probabilities estimated from a validation
 sample.} When \code{validation} is supplied, the misclassification
@@ -254,8 +266,8 @@ functions of \eqn{\hat\eta}, and \eqn{\hat\Gamma} is the sample
 covariance between \eqn{\phi_i} and those influence functions over
 the validated rows (the overlap term). \eqn{V_\psi = n^{-1}
 \hat\Sigma} enters \code{var_nonprob} through the same prediction
-gradient as above. \code{Pi}, \code{p01}, \code{p10} and \code{pi_z}
-may be omitted (they are estimated from the validation sample); if
+gradient as above. The matrix in \code{mc()} and \code{p01},
+\code{p10} and \code{pi_z} may be omitted (they are estimated from the validation sample); if
 supplied, they must equal the empirical estimates. Not available with
 non-unit \code{case_weights}.
 
@@ -270,8 +282,8 @@ are the working models \eqn{\rho(x; \eta_\rho)}, \eqn{p_{01}(x;
 \eqn{w \equiv 1}. Their coefficients \eqn{\eta} enter the stacked
 sandwich, so \eqn{V_\psi} (and \code{var_nonprob}) accounts for their
 estimation.
-\code{Pi}, \code{p01}, \code{p10} and \code{pi_z} must then be
-omitted. The model variables are taken from \code{data}; for an
+The matrix in \code{mc()} and \code{p01}, \code{p10} and \code{pi_z}
+must then be omitted. The model variables are taken from \code{data}; for an
 external sample they are needed for the audited units too, so pass
 \code{validation = mismeasured::validation_sample(z, z_hat, data = )}.
 The validation sample must share the conditional prevalence and
@@ -288,8 +300,8 @@ design weights or strata (e.g. an audit stratified by the proxy, or an
 internal subsample drawn with covariate-dependent probabilities) and
 the covariates of an external sample. It is passed to \code{mcglm()}
 unchanged, which estimates the misclassification probabilities from it
-(design-weighted); \code{Pi}, \code{p01}, \code{p10} and \code{pi_z}
-must be omitted. For a simple random validation sample it gives the
+(design-weighted); the matrix in \code{mc()} and \code{p01},
+\code{p10} and \code{pi_z} must be omitted. For a simple random validation sample it gives the
 same result as the list form.
 
 The corrected score uses the \emph{prevalence} \eqn{\pi} of the true
