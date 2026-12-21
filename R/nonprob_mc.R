@@ -175,6 +175,31 @@
 #' would transport under non-differential misclassification. An
 #' \emph{internal} subsample of \code{data} has no such issue.
 #'
+#' \strong{Bootstrap variance.} With \code{control_inference =
+#' control_inf(var_method = "bootstrap", num_boot = B)} the variance is
+#' estimated by resampling instead. Each of the \eqn{B} replicates draws
+#' the rows of \code{data} with replacement (a row with frequency weight
+#' \eqn{w} counts as \eqn{w} units) and the validation sample with them:
+#' the units of an internal sample travel with their rows, an external
+#' sample is resampled within its strata. Known misclassification
+#' probabilities stay fixed (row-wise \code{p01}, \code{p10} and
+#' \code{pi_z} travel with their rows), and \code{mcglm()} is refitted, so
+#' whatever it estimated is estimated again: the probabilities from the
+#' validation sample, the prevalence from the proxies (EM), the prevalence
+#' and misclassification models. \code{var_nonprob} is the variance of the
+#' \eqn{B} estimates with the probability sample's weights held fixed, and
+#' \code{var_prob} the replicate variance of the probability-sample mean
+#' of the predictions, from \code{survey::as.svrepdesign(svydesign, type =
+#' rep_type)} (zero with \code{pop_totals}); the two samples are
+#' independent, so the variance is their sum. With \code{rep_type =
+#' "subbootstrap"} (the default) the \eqn{b}-th replicate is also paired
+#' with the \eqn{b}-th design replicate, which gives \eqn{B} replicates of
+#' the whole estimator in \code{boot_sample} (\code{keep_boot = TRUE}), and
+#' \code{confint()} then reports percentile intervals. \code{cores > 1}
+#' refits the replicates in parallel (not on Windows); they are drawn
+#' before any fit, so the result does not depend on the number of cores.
+#' A replicate that cannot be fitted is dropped with a warning.
+#'
 #' @param data A \code{data.frame} with the non-probability sample
 #'   (outcome, proxy covariate, auxiliary variables).
 #' @param outcome Formula for the outcome model with exactly one
@@ -255,7 +280,11 @@
 #' @param control_outcome,control_inference Control lists, as in
 #'   \code{\link[nonprobsvy]{nonprob}} (stored on the object; used by the
 #'   \code{nonprobsvy} methods). \code{control_inference$alpha} sets the
-#'   level of the reported confidence interval (default 0.05).
+#'   level of the reported confidence interval (default 0.05);
+#'   \code{var_method = "bootstrap"} estimates the variance by resampling,
+#'   with \code{num_boot}, \code{rep_type}, \code{cores} and
+#'   \code{keep_boot} (see \sQuote{Details}). Its other elements are not
+#'   used.
 #' @param verbose Logical, print progress information.
 #' @param se Logical, compute the variance (default \code{TRUE}).
 #'
@@ -272,7 +301,10 @@
 #'   \code{model_fitted$misclass}) and the formulas; \code{svydesign} is the
 #'   updated design carrying the predictions in \code{.y_mc_hat} (useful
 #'   for domain estimation with \code{\link[survey]{svyby}}; note the
-#'   design-only variance there omits \code{var_nonprob}).
+#'   design-only variance there omits \code{var_nonprob}). With the
+#'   bootstrap, \code{boot_sample} holds the replicate estimates of the
+#'   whole estimator (a one-column matrix; \code{NULL} unless
+#'   \code{rep_type = "subbootstrap"} or population totals are used).
 #'
 #' @references
 #' Kim, J. K., Park, S., Chen, Y. and Wu, C. (2021). Combining
@@ -593,7 +625,22 @@ nonprob_mc <- function(data,
   }
 
   # ---- variance --------------------------------------------------------
-  if (se) {
+  boot_sample <- NULL
+  if (se && identical(control_inference$var_method, "bootstrap")) {
+    boot <- .boot_mc(mc_call, environment(), mc_method, mc_control,
+                     if (!is.null(val)) val$mcglm, parts_nons$K,
+                     svydesign_updated, if (totals_only) xi_bar,
+                     family_outcome, control_inference, verbose)
+    var_prob    <- boot$var_prob
+    var_nonprob <- boot$var_nonprob
+    var_total   <- var_prob + var_nonprob
+    se_total    <- sqrt(var_total)
+    # replicate estimates of the whole estimator, for percentile intervals
+    # (confint() of nonprobsvy)
+    if (isTRUE(control_inference$keep_boot) && !is.null(boot$sample))
+      boot_sample <- matrix(boot$sample, ncol = 1L,
+                            dimnames = list(NULL, y_name))
+  } else if (se) {
     if (!totals_only) {
       var_prob    <- as.numeric(attr(svydesign_mean, "var"))
       var_nonprob <- .var_nonprob_mc(model_fitted, mc_method, parts_rand,
@@ -676,7 +723,7 @@ nonprob_mc <- function(data,
       pop_means           = pop_means,
       outcome             = stats::setNames(list(outcome_list), y_name),
       selection           = NULL,
-      boot_sample         = NULL,
+      boot_sample         = boot_sample,
       svydesign           = svydesign_updated,
       ys_rand_pred        = list(y_rand_pred),
       ys_nons_pred        = list(y_nons_pred),

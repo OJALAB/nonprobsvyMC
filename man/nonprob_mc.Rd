@@ -124,7 +124,11 @@ coefficient covariance that \code{var_nonprob} uses. \code{NULL}
 \item{control_outcome, control_inference}{Control lists, as in
 \code{\link[nonprobsvy]{nonprob}} (stored on the object; used by the
 \code{nonprobsvy} methods). \code{control_inference$alpha} sets the
-level of the reported confidence interval (default 0.05).}
+level of the reported confidence interval (default 0.05);
+\code{var_method = "bootstrap"} estimates the variance by resampling,
+with \code{num_boot}, \code{rep_type}, \code{cores} and
+\code{keep_boot} (see \sQuote{Details}). Its other elements are not
+used.}
 
 \item{verbose}{Logical, print progress information.}
 
@@ -144,7 +148,10 @@ An object of classes \code{nonprob} and \code{nonprob_mc} with
   \code{model_fitted$misclass}) and the formulas; \code{svydesign} is the
   updated design carrying the predictions in \code{.y_mc_hat} (useful
   for domain estimation with \code{\link[survey]{svyby}}; note the
-  design-only variance there omits \code{var_nonprob}).
+  design-only variance there omits \code{var_nonprob}). With the
+  bootstrap, \code{boot_sample} holds the replicate estimates of the
+  whole estimator (a one-column matrix; \code{NULL} unless
+  \code{rep_type = "subbootstrap"} or population totals are used).
 }
 \description{
 Estimates the population mean of an outcome observed only in a
@@ -316,6 +323,31 @@ misclassified variable, their prevalence differs from that of
 \code{data} and the correction is biased, even though \eqn{\Pi} itself
 would transport under non-differential misclassification. An
 \emph{internal} subsample of \code{data} has no such issue.
+
+\strong{Bootstrap variance.} With \code{control_inference =
+control_inf(var_method = "bootstrap", num_boot = B)} the variance is
+estimated by resampling instead. Each of the \eqn{B} replicates draws
+the rows of \code{data} with replacement (a row with frequency weight
+\eqn{w} counts as \eqn{w} units) and the validation sample with them:
+the units of an internal sample travel with their rows, an external
+sample is resampled within its strata. Known misclassification
+probabilities stay fixed (row-wise \code{p01}, \code{p10} and
+\code{pi_z} travel with their rows), and \code{mcglm()} is refitted, so
+whatever it estimated is estimated again: the probabilities from the
+validation sample, the prevalence from the proxies (EM), the prevalence
+and misclassification models. \code{var_nonprob} is the variance of the
+\eqn{B} estimates with the probability sample's weights held fixed, and
+\code{var_prob} the replicate variance of the probability-sample mean
+of the predictions, from \code{survey::as.svrepdesign(svydesign, type =
+rep_type)} (zero with \code{pop_totals}); the two samples are
+independent, so the variance is their sum. With \code{rep_type =
+"subbootstrap"} (the default) the \eqn{b}-th replicate is also paired
+with the \eqn{b}-th design replicate, which gives \eqn{B} replicates of
+the whole estimator in \code{boot_sample} (\code{keep_boot = TRUE}), and
+\code{confint()} then reports percentile intervals. \code{cores > 1}
+refits the replicates in parallel (not on Windows); they are drawn
+before any fit, so the result does not depend on the number of cores.
+A replicate that cannot be fitted is dropped with a warning.
 }
 \examples{
 \donttest{
