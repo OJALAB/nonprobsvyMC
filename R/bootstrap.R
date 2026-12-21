@@ -91,10 +91,10 @@
   B <- as.integer(B)
   cores <- control_inference$cores
   cores <- if (is.null(cores)) 1L else as.integer(cores)
-  if (cores > 1L && .Platform$OS.type == "windows") {
+  if (cores > 1L && .Platform$OS.type == "windows") { # nocov start
     warning("The bootstrap runs on one core on Windows.")
     cores <- 1L
-  }
+  } # nocov end
   data <- get("data", envir = env)
   n <- nrow(data)
   case_weights <- get("case_weights", envir = env)
