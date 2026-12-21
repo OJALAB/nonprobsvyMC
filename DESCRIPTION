@@ -21,6 +21,7 @@ Depends: R (>= 4.1.0)
 Imports:
     mismeasured (>= 0.8.1),
     nonprobsvy (>= 0.3.0),
+    parallel,
     survey,
     stats
 Suggests:
