@@ -165,12 +165,48 @@ test_that("population-quantity arguments are validated as in nonprobsvy", {
   expect_error(nonprob_mc(data = d, outcome = f,
                           family_outcome = "gaussian"),
                "must be provided")
+  expect_error(nonprob_mc(data = d, outcome = f,
+                          pop_totals = as.matrix(s$pop_totals),
+                          family_outcome = "gaussian"),
+               "`pop_totals` argument must be a vector")
+  expect_error(nonprob_mc(data = d, outcome = f,
+                          pop_means = as.matrix(s$pop_means),
+                          pop_size = s$N, family_outcome = "gaussian"),
+               "`pop_means` argument must be a vector")
+  expect_error(nonprob_mc(data = d, outcome = f,
+                          pop_means = unname(s$pop_means),
+                          pop_size = s$N, family_outcome = "gaussian"),
+               "named numeric vector")
+  expect_error(nonprob_mc(data = d, outcome = f,
+                          pop_totals = replace(s$pop_totals, 1, 0),
+                          family_outcome = "gaussian"),
+               "must be a positive number")
   des <- svydesign(ids = ~1, weights = rep(1, 50),
                    data = s$pop[1:50, ])
   expect_error(nonprob_mc(data = d, outcome = f, svydesign = des,
                           pop_totals = s$pop_totals,
                           family_outcome = "gaussian"),
                "not both")
+})
+
+test_that("a factor mc() variable uses the model.matrix dummy name", {
+  s <- make_pop_setup(seed = 4)
+  Pi <- s$Pi
+  df_f <- transform(s$df_g, z = factor(c("no", "yes")[z + 1],
+                                       levels = c("no", "yes")))
+  fit_i <- nonprob_mc(data = s$df_g, outcome = y ~ mc(z, Pi) + x1,
+                      pop_totals = s$pop_totals, family_outcome = "gaussian",
+                      pi_z = 0.4)
+  tot_f <- s$pop_totals
+  names(tot_f)[names(tot_f) == "z"] <- "zyes"
+  fit_f <- nonprob_mc(data = df_f, outcome = y ~ mc(z, Pi) + x1,
+                      pop_totals = tot_f, family_outcome = "gaussian",
+                      pi_z = 0.4)
+  expect_equal(fit_f$output, fit_i$output, tolerance = 1e-10)
+  expect_error(nonprob_mc(data = df_f, outcome = y ~ mc(z, Pi) + x1,
+                          pop_totals = s$pop_totals,
+                          family_outcome = "gaussian", pi_z = 0.4),
+               "missing: zyes")
 })
 
 test_that("multicategory (K = 3) totals use z1, ..., z(K-1) names", {
