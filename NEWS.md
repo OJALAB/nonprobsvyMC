@@ -1,5 +1,25 @@
 # nonprobsvyMC 0.1.0
 
+* Bootstrap variance: `control_inference = control_inf(var_method =
+  "bootstrap", num_boot = B)` was ignored and is now implemented. Each
+  replicate resamples the non-probability sample with the validation
+  sample (an internal audit travels with its rows, an external one is
+  resampled within its strata) and refits `mcglm()`, so estimated
+  probabilities, an EM prevalence and prevalence/misclassification models
+  are re-estimated, while known probabilities stay fixed. The probability
+  sample enters through replicate weights (`rep_type`); `cores` refits in
+  parallel without changing the result. With `rep_type = "subbootstrap"`
+  (default) or population totals, `boot_sample` holds replicates of the
+  whole estimator and `confint()` gives percentile intervals.
+
+* With `validation = list(...)`, the misclassification probabilities are
+  estimated by `mcglm()` from the sample instead of being passed as `Pi`
+  and `pi_z`; the estimates are unchanged, and
+  `mc_control = control_mc(variance = "bootstrap")` now works with a list.
+
+* Test coverage is 100% (covr); a GitHub Actions workflow reports it to
+  Codecov. `Remotes: OJALAB/mismeasured` lets CI install mismeasured.
+
 * Covariate-dependent misclassification. The corrected score uses the
   prevalence of the true category given the covariates; a single `pi_z`
   assumes that it is constant and biases the estimator when the true
