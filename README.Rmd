@@ -41,7 +41,7 @@ returns a regular `nonprob` object.
 ```{r, eval = FALSE}
 # install.packages("pak")
 pak::pak("nonprobsvy")             # CRAN, >= 0.3.0
-pak::pak("OJALAB/mismeasured")     # >= 0.7.1
+pak::pak("OJALAB/mismeasured")     # >= 0.8.1
 pak::pak("OJALAB/nonprobsvyMC")
 ```
 
@@ -171,14 +171,28 @@ prevalence of the true category, which is estimated from the validation
 sample, and the prevalence in the probability sample or the general
 population differs from that of `df_np` whenever selection into the
 non-probability source is related to `z`. Both forms require
-`mc_method = "cs"`, no `case_weights`, and **mismeasured** >= 0.7.1.
+`mc_method = "cs"`, no `case_weights`, and **mismeasured** >= 0.8.1.
+
+The corrected score uses the prevalence of the true category given the
+covariates. A single `pi_z`, or one estimated from the validation sample,
+assumes that it does not depend on them; when it does (e.g. an
+occupation whose share differs by region), the correction is biased.
+Known covariate-dependent probabilities can be given per row of `data`
+(`pi_z`, and `p01`/`p10` for a binary `z`). With a validation sample,
+`prevalence_formula = ~ x1` (and `misclass_formula`) estimates them, and
+their uncertainty enters `var_nonprob`. An external validation sample
+then needs the covariates of the audited units:
+`validation = mismeasured::validation_sample(z, z_hat, data = )`, which
+also describes weighted or stratified audits.
 
 ## Details
 
 The probability sample (`svydesign`) must carry the **true** category
 of the `mc()` variable; the non-probability sample carries the proxy.
-Misclassification parameters are passed as in `mcglm()`: `Pi` (inside
-`mc()` or as an argument), or `p01`/`p10`/`pi_z` for a binary `z`.
+The misclassification matrix is given in the formula, `mc(z, Pi)`; for
+a binary `z`, `p01`/`p10` can be given instead. The prevalence is given
+by `pi_z`; without it, a single prevalence is estimated from the proxies
+and its uncertainty enters the `"cs"` variance.
 
 The variance is `var_prob` (design-based, from **survey**) plus
 `var_nonprob` (the probability-sample prediction gradient propagated
