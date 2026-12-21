@@ -418,9 +418,9 @@ nonprob_mc <- function(data,
 
   # ---- validation sample: estimated misclassification probabilities ---
   # With a validation list and no covariate models, the probabilities used
-  # by the corrected score must be the empirical proportions from the
-  # validation sample (mcglm enforces this), so they are estimated here
-  # and any user-supplied values must agree with them. With a
+  # by the corrected score are the empirical proportions from the
+  # validation sample, which mcglm() estimates from it; any user-supplied
+  # values must agree with them (they are checked here). With a
   # validation_sample() object (possibly weighted or stratified) or with
   # prevalence/misclassification models, mcglm() estimates them itself,
   # per row in the latter case, so none may be supplied.
@@ -473,9 +473,10 @@ nonprob_mc <- function(data,
              "estimated from the validation sample; the matrix in mc() or ",
              "the supplied p01/p10/pi_z differ from these empirical ",
              "estimates. Omit them or pass the validation-sample estimates.")
-      Pi   <- unname(val$Pi)
-      pi_z <- unname(val$pi_z)
-      p01  <- p10 <- NULL
+      # mcglm() re-estimates the same proportions from `validation`; passing
+      # only the sample lets its replicates (control_mc(variance =
+      # "bootstrap")) and ours re-estimate them
+      Pi <- pi_z <- p01 <- p10 <- NULL
     }
   }
 
